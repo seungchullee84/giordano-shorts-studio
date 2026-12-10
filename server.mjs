@@ -2241,7 +2241,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 const requestedPort = Number(process.env.PORT || 4180);
-server.listen(requestedPort, '127.0.0.1', () => {
+server.listen(requestedPort, '0.0.0.0', () => {
   const addr = server.address();
   const actualPort = typeof addr === 'object' && addr ? addr.port : requestedPort;
   const openUrl = `http://127.0.0.1:${actualPort}/`;

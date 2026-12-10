@@ -1806,7 +1806,22 @@ $('flowPromptText')?.addEventListener('input', () => {
   }, 300);
 });
 
-refreshState();
+(async () => {
+  await refreshState();
+  try {
+    const incomingStyle = new URLSearchParams(window.location.search).get('style')?.trim() || '';
+    if (/^\d{6}$/.test(incomingStyle)) {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete('style');
+      window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+      const currentStyle = String(appState?.product?.style || appState?.facts?.style || '').trim();
+      if ($('styleInput')) $('styleInput').value = incomingStyle;
+      if (currentStyle !== incomingStyle) {
+        await loadProduct();
+      }
+    }
+  } catch {}
+})();
 
 
 // === 초대형 9:16 극장 크게 보기 모달 ===
