@@ -1156,6 +1156,17 @@ const server = http.createServer(async (req, res) => {
             addLog(`Flow 종료 프레임(시작→종료 2장 연결)을 지정했습니다: ${target.label}`);
           }
         }
+      } else if (body.action === 'clear-hero-2') {
+        session.flow.secondaryHeroAssetId = null;
+        addLog('Flow 종료 프레임 지정을 해제했습니다 (시작 1장 단독 모드).');
+      } else if (body.action === 'swap-heroes') {
+        if (session.flow.heroAssetId && session.flow.secondaryHeroAssetId) {
+          const tmp = session.flow.heroAssetId;
+          session.flow.heroAssetId = session.flow.secondaryHeroAssetId;
+          session.flow.secondaryHeroAssetId = tmp;
+          await buildPreparedFlowImages();
+          addLog('시작 프레임과 종료 프레임을 서로 맞바꿨습니다.');
+        }
       } else if (body.action === 'remove-bgm') {
         session.bgm = null;
         addLog('BGM 설정을 해제했습니다.');

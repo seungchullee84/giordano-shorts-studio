@@ -155,22 +155,26 @@ function renderFilmStrip(assets) {
   }
   wrap.innerHTML = '';
   assets.forEach((asset, idx) => {
+    const isHero = asset.mediaType === 'image' && appState?.flow?.heroAssetId === asset.id;
+    const isHero2 = asset.mediaType === 'image' && appState?.flow?.secondaryHeroAssetId === asset.id;
+
     const card = document.createElement('div');
-    card.className = `asset-card ${asset.id === selectedAssetId ? 'selected' : ''} ${asset.enabled === false ? 'disabled' : ''}`;
+    card.className = `asset-card ${asset.id === selectedAssetId ? 'selected' : ''} ${asset.enabled === false ? 'disabled' : ''} ${isHero ? 'is-start' : ''} ${isHero2 ? 'is-end' : ''}`;
 
     const thumbHtml = asset.mediaType === 'video'
       ? `<video src="${asset.url}" muted playsinline preload="metadata"></video>`
       : `<img src="${asset.url}" alt="${asset.label}">`;
 
-    const isHero = asset.mediaType === 'image' && appState?.flow?.heroAssetId === asset.id;
-    const isHero2 = asset.mediaType === 'image' && appState?.flow?.secondaryHeroAssetId === asset.id;
-    const tagText = isHero ? '★ 시작' : (isHero2 ? '◎ 종료' : kindLabel(asset.kind));
-    const tagExtraCls = isHero ? 'hero-start' : (isHero2 ? 'hero-end' : asset.kind);
+    const ribbonHtml = isHero
+      ? `<span class="asset-role-ribbon start">시작</span>`
+      : (isHero2
+        ? `<span class="asset-role-ribbon end">종료</span>`
+        : (asset.kind === 'flow' ? `<span class="asset-role-ribbon flow">AI 영상</span>` : ''));
 
     card.innerHTML = `
       <div class="asset-thumb-box">
         ${thumbHtml}
-        <span class="asset-tag ${tagExtraCls}">${tagText}</span>
+        ${ribbonHtml}
         <button type="button" class="asset-del-float del-asset" title="삭제">✕</button>
       </div>
       <div class="asset-body">
@@ -182,12 +186,12 @@ function renderFilmStrip(assets) {
           </div>
         ` : ''}
         ${asset.mediaType === 'image' ? `
-          <div class="asset-actions frame-role-row">
-            <button type="button" class="mini-btn hero-pin ${isHero ? 'active' : ''}" title="AI 영상 시작 프레임 지정">${isHero ? '★ 시작' : '☆ 시작'}</button>
-            <button type="button" class="mini-btn hero-pin-2 ${isHero2 ? 'active end-active' : ''}" title="AI 영상 종료 프레임 지정 (다시 누르면 해제)">${isHero2 ? '◎ 종료' : '○ 종료'}</button>
+          <div class="frame-role-segment" role="group" aria-label="프레임 역할 선택">
+            <button type="button" class="role-seg-btn hero-pin ${isHero ? 'start-on' : ''}" title="AI 영상 시작 프레임 지정">${isHero ? '시작 ✓' : '시작'}</button>
+            <button type="button" class="role-seg-btn hero-pin-2 ${isHero2 ? 'end-on' : ''}" title="AI 영상 종료 프레임 지정 (다시 누르면 해제)">${isHero2 ? '종료 ✓' : '종료'}</button>
           </div>
         ` : ''}
-        <div class="asset-actions">
+        <div class="asset-util-row">
           <button type="button" class="mini-btn toggle-enable ${asset.enabled !== false ? 'active' : ''}">${asset.enabled === false ? '제외' : '사용'}</button>
           <button type="button" class="mini-btn icon-only move-left" title="앞으로" ${idx === 0 ? 'disabled' : ''}>◀</button>
           <button type="button" class="mini-btn icon-only move-right" title="뒤로" ${idx === assets.length - 1 ? 'disabled' : ''}>▶</button>
@@ -204,12 +208,14 @@ function renderFilmStrip(assets) {
 
     card.querySelector('.hero-pin')?.addEventListener('click', async () => {
       try {
+        selectedAssetId = asset.id;
+        previewOverride = null;
         appState = await api('/api/assets/update', {
           method: 'POST',
           body: JSON.stringify({action: 'set-hero', id: asset.id}),
         });
         renderAll();
-        showToast(`1번 구도(대표 시작) 지정됨: ${asset.label}`);
+        showToast(`시작 프레임 지정: ${asset.label}`);
       } catch (err) {
         showToast(err.message);
       }
@@ -218,12 +224,14 @@ function renderFilmStrip(assets) {
     card.querySelector('.hero-pin-2')?.addEventListener('click', async () => {
       try {
         const wasSelected = appState?.flow?.secondaryHeroAssetId === asset.id;
+        selectedAssetId = asset.id;
+        previewOverride = null;
         appState = await api('/api/assets/update', {
           method: 'POST',
           body: JSON.stringify({action: 'set-hero-2', id: asset.id}),
         });
         renderAll();
-        showToast(wasSelected ? '◎ 종료 프레임 해제됨 (시작 1장 단독 모드)' : `◎ 종료 프레임 지정됨 (시작→종료 2장 연결): ${asset.label}`);
+        showToast(wasSelected ? '종료 프레임 해제 (1장 단독 모드)' : `종료 프레임 지정: ${asset.label}`);
       } catch (err) {
         showToast(err.message);
       }
@@ -686,9 +694,10 @@ function renderFactsAndOptions() {
     const hasEnd = Boolean(flow.secondaryHeroAssetId && flow.secondaryHeroAssetId !== flow.heroAssetId);
     btn.disabled = Boolean(flow.busy || appState.render?.busy);
     btn.textContent = flow.busy
-      ? '⏳ 12초 움직이는 영상 제작 중…'
-      : (hasEnd ? '🎬 시작 → 종료 12초 움직이는 영상 만들기 (1080p)' : '🎬 12초 움직이는 영상 만들기 (1080p)');
+      ? '12초 움직이는 영상 제작 중…'
+      : (hasEnd ? '시작 → 종료 12초 움직이는 영상 만들기 (1080p)' : '12초 움직이는 영상 만들기 (1080p)');
   }
+  renderFrameStoryboardDock();
   if ($('flowRemoteCancelBtn')) {
     $('flowRemoteCancelBtn').hidden = !flow.busy;
   }
@@ -1540,14 +1549,106 @@ $('themeToggle').addEventListener('click', () => {
   const html = document.documentElement;
   const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
   html.setAttribute('data-theme', next);
-  localStorage.setItem('atelier-theme', next);
+  localStorage.setItem('atelier-theme-v2', next);
   $('themeToggleText').textContent = next === 'dark' ? '라이트' : '다크';
 });
 
-const savedTheme = localStorage.getItem('atelier-theme');
+$('dockStartSlot')?.addEventListener('click', () => {
+  const startId = appState?.flow?.heroAssetId;
+  if (!startId) return;
+  selectedAssetId = startId;
+  previewOverride = null;
+  renderAll();
+});
+
+$('dockEndSlot')?.addEventListener('click', (e) => {
+  if (e.target.closest('#clearEndFrameBtn')) return;
+  const endId = appState?.flow?.secondaryHeroAssetId;
+  if (!endId) {
+    showToast('위 2단계 사진 카드에서 원하는 구도의 [종료] 버튼을 눌러 지정하세요.');
+    return;
+  }
+  selectedAssetId = endId;
+  previewOverride = null;
+  renderAll();
+});
+
+$('clearEndFrameBtn')?.addEventListener('click', async (e) => {
+  e.stopPropagation();
+  try {
+    appState = await api('/api/assets/update', {
+      method: 'POST',
+      body: JSON.stringify({action: 'clear-hero-2'}),
+    });
+    renderAll();
+    showToast('종료 프레임을 해제했습니다 (1장 단독 모드).');
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+$('swapFramesBtn')?.addEventListener('click', async () => {
+  try {
+    appState = await api('/api/assets/update', {
+      method: 'POST',
+      body: JSON.stringify({action: 'swap-heroes'}),
+    });
+    selectedAssetId = appState?.flow?.heroAssetId || selectedAssetId;
+    previewOverride = null;
+    renderAll();
+    showToast('시작 프레임과 종료 프레임을 서로 맞바꿨습니다.');
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+function renderFrameStoryboardDock() {
+  const dock = $('frameStoryboardDock');
+  if (!dock || !appState) return;
+  const images = (appState.assets || []).filter(a => a.mediaType === 'image');
+  const startAsset = images.find(a => a.id === appState.flow?.heroAssetId) || images.find(a => a.enabled !== false) || images[0] || null;
+  const endId = appState.flow?.secondaryHeroAssetId;
+  const endAsset = (endId && startAsset && endId !== startAsset.id) ? (images.find(a => a.id === endId) || null) : null;
+
+  const startThumb = $('dockStartThumb');
+  const startName = $('dockStartName');
+  if (startThumb) {
+    startThumb.innerHTML = startAsset
+      ? `<img src="${startAsset.url}" alt="${startAsset.label}">`
+      : `<span class="slot-empty-icon">START</span>`;
+  }
+  if (startName) {
+    startName.textContent = startAsset ? startAsset.label : '위에서 [시작] 사진을 선택하세요';
+  }
+
+  const endSlot = $('dockEndSlot');
+  const endThumb = $('dockEndThumb');
+  const endName = $('dockEndName');
+  const clearBtn = $('clearEndFrameBtn');
+  const swapBtn = $('swapFramesBtn');
+  const modeLabel = $('dockModeLabel');
+
+  if (endSlot) endSlot.classList.toggle('empty', !endAsset);
+  if (endThumb) {
+    endThumb.innerHTML = endAsset
+      ? `<img src="${endAsset.url}" alt="${endAsset.label}">`
+      : `<span class="slot-empty-icon">+</span>`;
+  }
+  if (endName) {
+    endName.textContent = endAsset ? endAsset.label : '선택 안 함 · 1장으로 자유 연출';
+  }
+  if (clearBtn) clearBtn.hidden = !endAsset;
+  if (swapBtn) swapBtn.hidden = !(startAsset && endAsset);
+  if (modeLabel) modeLabel.textContent = endAsset ? '12초 2장 전환' : '12초 1장 단독';
+}
+
+const savedTheme = localStorage.getItem('atelier-theme-v2');
 if (savedTheme === 'light' || savedTheme === 'dark') {
   document.documentElement.setAttribute('data-theme', savedTheme);
   $('themeToggleText').textContent = savedTheme === 'dark' ? '라이트' : '다크';
+} else {
+  document.documentElement.setAttribute('data-theme', 'light');
+  $('themeToggleText').textContent = '다크';
 }
 
 [

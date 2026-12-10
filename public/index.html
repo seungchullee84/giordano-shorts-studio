@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-theme="dark">
+<html lang="ko" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,33 +18,34 @@
       <a class="logo-badge" href="https://www.giordano.co.kr/" target="_blank" rel="noopener noreferrer" title="지오다노 공식몰 열기">
         <img src="/giordano-official-logo.png" alt="지오다노">
       </a>
+      <span class="brand-divider" aria-hidden="true"></span>
       <h1>숏츠등록기</h1>
     </div>
 
     <div class="header-actions">
       <button type="button" class="ghost-btn" id="themeToggle">
-        <span id="themeToggleText">라이트</span>
+        <span id="themeToggleText">다크</span>
       </button>
       <button type="button" class="ghost-btn" id="resetBtn">새 작업</button>
     </div>
   </header>
 
   <main class="studio-grid">
-    <!-- 좌측: 핵심 4단계 슬림 워크플로우 -->
+    <!-- 좌측: 에디토리얼 4단계 워크플로우 -->
     <div class="workflow-column">
 
       <!-- 1. 품번 불러오기 -->
       <section class="card">
         <div class="card-head">
-          <h2><span class="step-num">1</span> 품번 불러오기</h2>
-          <span class="status-tag" id="factSourcePill">대기</span>
+          <h2>품번 불러오기</h2>
+          <span class="meta-label" id="factSourcePill">대기</span>
         </div>
 
         <div class="style-search-row">
           <input
             type="text"
             id="styleInput"
-            placeholder="품번 6자리 (예: 374912) 또는 공식몰 주소"
+            placeholder="품번 6자리 (예: 026980) 또는 공식몰 주소"
             autocomplete="off"
           >
           <button type="button" class="primary-btn" id="loadProductBtn">불러오기</button>
@@ -55,7 +56,7 @@
         </div>
 
         <details class="sub-drawer">
-          <summary>+ 내 사진 · 영상 직접 올리기</summary>
+          <summary>내 사진 · 영상 직접 올리기</summary>
           <div class="drop-grid">
             <div class="drop-zone" id="mannequinDrop" data-kind="mannequin" tabindex="0">
               <input type="file" id="mannequinFileInput" accept="image/*" multiple hidden>
@@ -71,33 +72,65 @@
         </details>
       </section>
 
-      <!-- 2. 재료 · 대표 컬러 -->
+      <!-- 2. 재료 및 시작·종료 구도 선택 -->
       <section class="card">
         <div class="card-head">
-          <h2><span class="step-num">2</span> 재료 선택</h2>
-          <span class="muted-tag" id="assetCountLabel">0개</span>
+          <h2>재료 · 구도 선택</h2>
+          <span class="meta-label" id="assetCountLabel">0개</span>
         </div>
 
         <div class="color-angle-bar" id="colorAngleBar">
           <div class="color-angle-head">
             <span class="field-caption">대표 컬러 선택</span>
-            <button type="button" class="mini-btn" id="refreshOfficialColorsBtn" title="공식몰 컬러별 구도 다시 불러오기">↻ 새로고침</button>
+            <button type="button" class="mini-btn" id="refreshOfficialColorsBtn" title="공식몰 컬러별 구도 다시 불러오기">새로고침</button>
           </div>
           <div class="color-angle-chips" id="colorAngleChips">
-            <span class="muted-tag">품번을 불러오면 컬러 선택 버튼이 표시됩니다.</span>
+            <span class="meta-label">품번을 불러오면 컬러 선택 버튼이 표시됩니다.</span>
           </div>
         </div>
 
         <div id="filmStrip" class="film-strip">
-          <div class="empty-stage-note">품번을 불러오면 공식몰 원본 사진이 자동으로 채워집니다.</div>
+          <div class="empty-stage-note">품번을 불러오면 공식몰 본사 모델 사진이 자동으로 채워집니다.</div>
         </div>
       </section>
 
-      <!-- 3. AI 움직이는 영상 (12초 1080p) -->
+      <!-- 3. AI 움직이는 영상 (직관적 시작 → 종료 비주얼 스토리보드 도크) -->
       <section class="card flow-card">
         <div class="card-head">
-          <h2><span class="step-num">3</span> AI 움직이는 영상</h2>
-          <span class="muted-tag" id="flowCreditBadge">12초 · 1080p</span>
+          <h2>AI 움직이는 영상</h2>
+          <span class="meta-label" id="flowCreditBadge">12초 · 1080p</span>
+        </div>
+
+        <!-- 직관적 시작 → 종료 스토리보드 도크 -->
+        <div class="frame-dock" id="frameStoryboardDock">
+          <div class="frame-slot start-slot" id="dockStartSlot" title="클릭하면 우측 미리보기로 크게 확인합니다">
+            <div class="frame-slot-thumb" id="dockStartThumb">
+              <span class="slot-empty-icon">START</span>
+            </div>
+            <div class="frame-slot-info">
+              <span class="slot-kicker start">시작 프레임</span>
+              <strong id="dockStartName">위에서 [시작] 사진을 선택하세요</strong>
+            </div>
+          </div>
+
+          <div class="frame-dock-bridge">
+            <span class="bridge-line" aria-hidden="true"></span>
+            <span class="bridge-mode" id="dockModeLabel">1장 단독</span>
+            <button type="button" class="mini-btn swap-btn" id="swapFramesBtn" title="시작과 종료 사진 맞바꾸기" hidden>⇄ 바꾸기</button>
+          </div>
+
+          <div class="frame-slot end-slot empty" id="dockEndSlot" title="클릭하면 우측 미리보기로 크게 확인합니다">
+            <div class="frame-slot-thumb" id="dockEndThumb">
+              <span class="slot-empty-icon">+</span>
+            </div>
+            <div class="frame-slot-info">
+              <div class="slot-head-row">
+                <span class="slot-kicker end">종료 프레임 (선택)</span>
+                <button type="button" class="slot-clear-btn" id="clearEndFrameBtn" title="종료 프레임 해제 (1장 단독 모드로 복귀)" hidden>✕</button>
+              </div>
+              <strong id="dockEndName">선택 안 함 · 1장으로 자유 연출</strong>
+            </div>
+          </div>
         </div>
 
         <div class="flow-top-row">
@@ -117,7 +150,7 @@
 
         <div class="flow-cta-row">
           <button type="button" class="cta-btn" id="flowOneTake12sBtn">
-            🎬 12초 움직이는 영상 만들기 (1080p)
+            12초 움직이는 영상 만들기 (1080p)
           </button>
           <button type="button" class="mini-btn danger" id="flowRemoteCancelBtn" hidden>중지</button>
         </div>
@@ -133,8 +166,8 @@
       <!-- 4. 자막 · 금액 · 소구점 -->
       <section class="card">
         <div class="card-head">
-          <h2><span class="step-num">4</span> 자막 · 금액 · 소구점</h2>
-          <span class="muted-tag">수정 후 우측 버튼으로 0원 재합성</span>
+          <h2>자막 · 금액 · 소구점</h2>
+          <span class="meta-label">수정 후 우측 버튼으로 0원 재합성</span>
         </div>
 
         <div class="fact-grid">
@@ -236,7 +269,7 @@
                 <label for="builtinBgmSelect">배경 음악</label>
                 <div class="bgm-picker-row">
                   <select id="builtinBgmSelect">
-                    <option value="auto-random" selected>🎲 자동 랜덤 (상품 분위기 맞춤 · 매번 다른 곡)</option>
+                    <option value="auto-random" selected>자동 랜덤 (상품 분위기 맞춤 · 매번 다른 곡)</option>
                     <option value="lounge-pad">쇼룸 라운지 앰비언트</option>
                     <option value="runway-house">런웨이 딥 하우스 122 BPM</option>
                     <option value="acoustic-cafe">어쿠스틱 카페 기타</option>
@@ -249,11 +282,11 @@
                   </select>
                   <button type="button" class="mini-btn bgm-preview-btn" id="previewBgmBtn">▶ 듣기</button>
                   <button type="button" class="mini-btn" id="addLibraryBgmBtn">+ 추가</button>
-                  <button type="button" class="mini-btn" id="openBgmFolderBtn" title="구글드라이브 숏츠 BGM 폴더(_BGM) 열기">📂</button>
+                  <button type="button" class="mini-btn" id="openBgmFolderBtn" title="구글드라이브 숏츠 BGM 폴더(_BGM) 열기">폴더</button>
                   <input type="file" id="libraryBgmFileInput" accept=".mp3,.wav,.m4a,.aac,.ogg" hidden>
                 </div>
                 <div class="bgm-custom-row" id="bgmCustomRow" hidden>
-                  <span class="muted-tag" id="bgmStatus"></span>
+                  <span class="meta-label" id="bgmStatus"></span>
                   <button type="button" class="mini-btn" id="removeBgmBtn">제거</button>
                 </div>
               </div>
@@ -268,14 +301,14 @@
 
     </div>
 
-    <!-- 우측: 9:16 미리보기 & 제작 스테이지 -->
+    <!-- 우측: 에스프레소 다크 9:16 필름 스테이지 -->
     <aside class="stage-column">
       <div class="stage-card">
         <div class="stage-header">
           <span class="stage-title" id="stageTitle">미리보기</span>
           <div class="stage-header-right">
-            <button type="button" class="mini-btn active" id="toggleSafeGuideBtn" title="쇼핑라이브 가림선 미리보기 (영상 파일에는 미포함)">가림선 ON</button>
-            <button type="button" class="mini-btn" id="expandPreviewBtn" title="크게 보기">⛶ 크게</button>
+            <button type="button" class="stage-pill-btn active" id="toggleSafeGuideBtn" title="쇼핑라이브 가림선 미리보기 (영상 파일에는 미포함)">가림선 ON</button>
+            <button type="button" class="stage-pill-btn" id="expandPreviewBtn" title="크게 보기">크게</button>
           </div>
         </div>
 
@@ -309,35 +342,35 @@
             </div>
             <div class="live-snap-wrap" id="liveSnapWrap" hidden>
               <img id="liveSnapImg" src="" alt="Google Flow 실시간 진행 화면">
-              <span class="live-snap-badge">● LIVE Flow 화면</span>
+              <span class="live-snap-badge">진행 화면</span>
             </div>
             <ul class="live-mini-logs" id="liveMiniLogs"></ul>
           </div>
         </div>
 
         <div class="stage-cta-stack">
-          <button type="button" class="cta-btn primary-cta" id="renderBtn">
-            ✦ 최종 숏츠 제작하기
+          <button type="button" class="cta-btn stage-primary-cta" id="renderBtn">
+            최종 숏츠 제작하기
           </button>
-          <button type="button" class="ghost-btn full-btn" id="renderPhotosOnlyBtn">
+          <button type="button" class="stage-ghost-btn" id="renderPhotosOnlyBtn">
             사진만으로 빠르게 제작 (10초)
           </button>
         </div>
 
         <div class="stage-storage-row">
-          <label class="toggle-inline">
+          <label class="toggle-inline stage-toggle">
             <input type="checkbox" id="autoSyncStorageCheck" checked>
-            <span>바탕화면 · 드라이브 자동 저장</span>
+            <span>바탕화면 · 구글드라이브 자동 저장</span>
           </label>
           <div class="sync-status-line" id="syncStatusLine" hidden></div>
         </div>
 
         <div class="stage-folder-links">
-          <button type="button" class="link-btn" id="openDesktopOutputsBtn">바탕화면 폴더</button>
+          <button type="button" class="stage-link-btn" id="openDesktopOutputsBtn">바탕화면 폴더</button>
           <span class="dot-sep">·</span>
-          <a class="link-btn" id="openGoogleDriveLink" href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener">☁ 드라이브 열기</a>
+          <a class="stage-link-btn" id="openGoogleDriveLink" href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener">드라이브 열기</a>
           <span class="dot-sep">·</span>
-          <button type="button" class="link-btn" id="openOutputsBtn">원본 폴더</button>
+          <button type="button" class="stage-link-btn" id="openOutputsBtn">원본 폴더</button>
         </div>
       </div>
 
@@ -345,7 +378,7 @@
       <details class="accordion-card" id="publishKitCard">
         <summary class="accordion-summary">
           <span>클립 · 쇼츠 · 릴스 배포</span>
-          <span class="muted-tag" id="publishStoreBadge">스토어 연결</span>
+          <span class="meta-label" id="publishStoreBadge">스토어 연결</span>
         </summary>
         <div class="accordion-body">
           <div class="publish-field">
@@ -423,7 +456,7 @@
       <details class="accordion-card">
         <summary class="accordion-summary">
           <span>최근 완성 필름</span>
-          <span class="muted-tag" id="outputCountLabel">0편</span>
+          <span class="meta-label" id="outputCountLabel">0편</span>
         </summary>
         <div class="accordion-body">
           <div id="outputsList" class="outputs-list">
@@ -436,7 +469,7 @@
       <details class="accordion-card" id="activityLogCard">
         <summary class="accordion-summary">
           <span>실시간 작업 기록</span>
-          <span class="muted-tag" id="logCountLabel">0건</span>
+          <span class="meta-label" id="logCountLabel">0건</span>
         </summary>
         <div class="accordion-body">
           <ul id="activityLogs" class="activity-logs">
