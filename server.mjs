@@ -36,7 +36,7 @@ import {
   openOrConnectRemoteChrome,
   runRemoteFlowPipeline,
 } from './lib/flow-remote.mjs';
-import {probeMedia, renderShortsVideo} from './lib/video-renderer.mjs';
+import {prebakeFastTrackAssets, probeMedia, renderShortsVideo} from './lib/video-renderer.mjs';
 import {generateHookMentions} from './lib/hook-generator.mjs';
 import {buildTrendStrategy} from './lib/trend-engine.mjs';
 import {
@@ -178,6 +178,7 @@ function createInitialSession() {
       results: [],
     },
     logs: [],
+    fastTrackCache: null,
   };
 }
 
@@ -877,6 +878,7 @@ const server = http.createServer(async (req, res) => {
       };
       session.selectedColorTag = '';
       session.splitColorAssets = [];
+      session.fastTrackCache = null;
       try {
         const colorGal = await fetchOfficialColorGroupsByStyle(loaded.product.sourceUrl || loaded.product.style);
         session.officialColorGroups = colorGal.groups || [];
@@ -1366,9 +1368,34 @@ const server = http.createServer(async (req, res) => {
       addLog(session.flow.message);
 
       const oneWorkDir = path.join(session.dir, `flow-12s-${Date.now()}`);
+      const fastTrackDir = path.join(session.dir, `fast-track-${Date.now()}`);
       const resolvedCat = (session.flow.garmentCategory && GARMENT_CATEGORIES[session.flow.garmentCategory])
         ? session.flow.garmentCategory
         : classifyGarmentCategory({...session.product, ...session.facts});
+
+      // ⚡ 패스트트랙: Flow가 클라우드에서 12초 AI 영상을 생성하는 90~120초 동안
+      //    내 PC가 놀지 않고 타 컬러 사진 컷 · 전 컬러 3분할 · 30fps 엔딩 · 스마트 랜덤 BGM을 병렬 사전 제작!
+      const preBgmChoice = await resolveBgmForRender();
+      const preOtherPhotos = (session.splitColorAssets || [])
+        .filter(a => a && a.kind === 'split-color' && a.filePath && fs.existsSync(a.filePath))
+        .slice(0, 3);
+      const fallbackOtherPhotos = session.assets.filter(a => a.enabled !== false && a.mediaType === 'image' && a.id !== hero1.id).slice(0, 3);
+      const prebakePhotos = preOtherPhotos.length ? preOtherPhotos : fallbackOtherPhotos;
+      const factsForPrebake = {
+        ...session.facts,
+        storeUrl: session.facts.productUrl || loadPublishSettingsSync(dataDir).storeUrl,
+        storeName: loadPublishSettingsSync(dataDir).storeName,
+      };
+      const prebakePromise = prebakeFastTrackAssets({
+        photoAssets: prebakePhotos,
+        splitColorAssets: session.splitColorAssets || [],
+        facts: factsForPrebake,
+        options: {...session.options, builtinBgm: preBgmChoice.builtinBgm, videoSpeed: Math.max(1.25, Number(session.options.videoSpeed) || 1.3)},
+        bgmPath: preBgmChoice.bgmPath,
+        prebakeDir: fastTrackDir,
+        logoPath,
+        onProgress: (msg) => addLog(msg),
+      }).catch(() => null);
 
       runSingle12sEgoFlow({
         framePath: hero1.filePath,
@@ -1444,26 +1471,29 @@ const server = http.createServer(async (req, res) => {
         saveSessionState();
 
         if (autoChain && !session.render.busy) {
-          session.render = {busy: true, progress: 8, stage: '12초 1080p + 타 컬러 사진 20초 숏츠 자동 합성 시작…', error: '', lastOutput: session.render.lastOutput};
+          session.render = {busy: true, progress: 15, stage: '⚡ 패스트트랙: 미리 만든 재료로 최종 숏츠 초고속 합성 중…', error: '', lastOutput: session.render.lastOutput};
           const renderWorkDir = path.join(session.dir, `render-${Date.now()}`);
           const activeAssets = session.assets.filter(a => a.enabled !== false);
-          const bgmChoice = await resolveBgmForRender();
+          const prebaked = await prebakePromise;
           renderShortsVideo({
             assets: activeAssets,
             facts: {...session.facts, storeUrl: session.facts.productUrl || loadPublishSettingsSync(dataDir).storeUrl, storeName: loadPublishSettingsSync(dataDir).storeName},
-            options: {...session.options, builtinBgm: bgmChoice.builtinBgm, splitColorAssets: session.splitColorAssets || []},
-            bgmPath: bgmChoice.bgmPath,
+            options: {...session.options, builtinBgm: preBgmChoice.builtinBgm, splitColorAssets: session.splitColorAssets || []},
+            bgmPath: preBgmChoice.bgmPath,
             workDir: renderWorkDir,
             outputsDir,
             logoPath,
+            prebaked,
+            cacheDir: fastTrackDir,
             onProgress: (stage, progress) => {
               session.render.stage = stage;
               session.render.progress = progress;
               addLog(stage);
             },
           }).then(result => {
+            if (result.fastTrackCache) session.fastTrackCache = result.fastTrackCache;
             session.render = {busy: false, progress: 100, stage: '제작 완료', error: '', lastOutput: result};
-            addLog(`12초 원테이크 최종 완성: ${result.filename} (${result.durationSec}초)`);
+            addLog(`⚡ 패스트트랙 최종 완성: ${result.filename} (${result.durationSec}초 · 캐시 ${result.cacheHits || 0}컷 재사용)`);
             saveSessionState();
             void syncCompletedOutput(result);
           }).catch(err => {
@@ -1805,6 +1835,7 @@ const server = http.createServer(async (req, res) => {
       addLog('15~20초 스마트스토어 9:16 숏츠 자동 제작을 시작합니다.');
 
       const renderWorkDir = path.join(session.dir, `render-${Date.now()}`);
+      const renderCacheDir = session.fastTrackCache?.dir || path.join(session.dir, `fast-track-cache`);
       const bgmChoice = await resolveBgmForRender();
       renderShortsVideo({
         assets: activeAssets,
@@ -1814,12 +1845,15 @@ const server = http.createServer(async (req, res) => {
         workDir: renderWorkDir,
         outputsDir,
         logoPath,
+        prebaked: session.fastTrackCache || null,
+        cacheDir: renderCacheDir,
         onProgress: (stage, progress) => {
           session.render.stage = stage;
           session.render.progress = progress;
           addLog(stage);
         },
       }).then((result) => {
+        if (result.fastTrackCache) session.fastTrackCache = result.fastTrackCache;
         session.render = {
           busy: false,
           progress: 100,
@@ -1827,7 +1861,7 @@ const server = http.createServer(async (req, res) => {
           error: '',
           lastOutput: result,
         };
-        addLog(`완성 파일 저장됨: ${result.filename} (${result.durationSec}초 · ${(result.sizeBytes / (1024 * 1024)).toFixed(1)}MB)`);
+        addLog(`완성 파일 저장됨: ${result.filename} (${result.durationSec}초 · ${(result.sizeBytes / (1024 * 1024)).toFixed(1)}MB${result.cacheHits ? ` · ⚡ 패스트트랙 ${result.cacheHits}컷 재사용` : ''})`);
         saveSessionState();
         void syncCompletedOutput(result);
       }).catch((err) => {
