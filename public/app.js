@@ -1607,8 +1607,38 @@ $('addSellingPointBtn')?.addEventListener('click', () => {
 });
 
 $('flowOneTake12sBtn')?.addEventListener('click', async () => {
-  showLiveBanner('running', '🎬 대표 1컬러 12초 원테이크 (1080p · 총 20초 경쾌 템포) 생성을 시작합니다…', '실행 중');
+  previewOverride = null;
+  showLiveBanner('running', '🎬 대표 1컬러 12초 움직이는 영상 (1080p · 패스트트랙) 생성을 시작합니다…', '실행 중');
   try {
+    // 4단계에서 방금 수정한 제목·가격·소구점이 패스트트랙 엔딩에 즉시 반영되도록 선저장
+    clearTimeout(saveTimer);
+    const sellingPointItems = collectSellingPointItemsFromUi();
+    const sellingPoints = sellingPointItems.filter(it => it.enabled).map(it => it.text).slice(0, 5);
+    const priceDisplayMode = $('priceDisplayModeSelect')?.value || appState?.facts?.priceDisplayMode || 'consumer';
+    await api('/api/facts/update', {
+      method: 'POST',
+      body: JSON.stringify({
+        facts: {
+          headline: $('factHeadline') ? $('factHeadline').value : (appState?.facts?.headline || ''),
+          hookText: $('factHookText') ? $('factHookText').value : (appState?.facts?.hookText || ''),
+          price: $('factPrice') ? $('factPrice').value : (appState?.facts?.price || ''),
+          salePrice: $('factSalePrice') ? $('factSalePrice').value : (appState?.facts?.salePrice || ''),
+          priceBadge: $('factPriceBadge') ? $('factPriceBadge').value : (appState?.facts?.priceBadge || ''),
+          priceDisplayMode,
+          sellingPoints,
+          sellingPointItems,
+          showPrice: priceDisplayMode !== 'hide',
+        },
+        options: {
+          frameLayout: $('frameLayoutSelect')?.value || appState?.options?.frameLayout || 'shoppinglive-safe',
+          captionStyle: $('captionStyleSelect')?.value || appState?.options?.captionStyle || 'reels-highlight',
+          captionPosition: $('captionPositionSelect')?.value || appState?.options?.captionPosition || 'safe-lower',
+          builtinBgm: $('builtinBgmSelect')?.value ?? appState?.options?.builtinBgm ?? 'auto-random',
+          videoSpeed: Number($('videoSpeedSelect')?.value || appState?.options?.videoSpeed || 1.3),
+        },
+      }),
+    }).catch(() => {});
+
     appState = await api('/api/flow/one-take-12s', {
       method: 'POST',
       body: JSON.stringify({
@@ -1619,7 +1649,7 @@ $('flowOneTake12sBtn')?.addEventListener('click', async () => {
     renderAll();
     refreshState();
   } catch (err) {
-    showLiveBanner('error', err.message, '', 4500);
+    showLiveBanner('error', err.message, '', 5200);
     showToast(err.message);
   }
 });

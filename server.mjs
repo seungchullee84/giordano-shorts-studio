@@ -13,7 +13,7 @@ import {
   fetchOfficialColorGroupsByStyle,
   loadProductByInput,
 } from './lib/product-loader.mjs';
-import {findFlowEgoTurboPath, isFlatlayProductOnlyImage, runDualAngleEgoFlow, runSingle12sEgoFlow} from './lib/flow-multi-angle.mjs';
+import {cancelActiveEgoFlow, findFlowEgoTurboPath, isFlatlayProductOnlyImage, runDualAngleEgoFlow, runSingle12sEgoFlow} from './lib/flow-multi-angle.mjs';
 import {loadLocalMannequinAndVideos} from './lib/local-mannequin-loader.mjs';
 import {createOfficialCutout} from './lib/cutout.mjs';
 import {
@@ -205,6 +205,7 @@ function loadPersistedSession() {
       logs: Array.isArray(saved.logs) ? saved.logs.slice(0, 60) : [],
     };
     merged.flow.busy = false;
+    merged.fastTrackCache = null;
     merged.publishRemote = {
       ...base.publishRemote,
       ...(saved.publishRemote || {}),
@@ -879,6 +880,7 @@ const server = http.createServer(async (req, res) => {
       session.selectedColorTag = '';
       session.splitColorAssets = [];
       session.fastTrackCache = null;
+      session.render.lastOutput = null; // 새 품번 로드 시 이전 품번 영상이 미리보기에 남지 않도록 초기화 (outputs/목록은 보존)
       try {
         const colorGal = await fetchOfficialColorGroupsByStyle(loaded.product.sourceUrl || loaded.product.style);
         session.officialColorGroups = colorGal.groups || [];
@@ -913,12 +915,36 @@ const server = http.createServer(async (req, res) => {
         customDirection: session.flow.customDirection,
         garmentCategory: session.flow.garmentCategory,
       });
-      // 모델 착장 컷만 시작 프레임으로 우선 배정 (사람 없는 단품 누끼 컷 자동 회피!)
+      // 모델 착장 컷만 시작 프레임으로 우선 배정 + 사람 없는 단품 누끼 컷은 자동 회피/실제 모델 멀티구도 자동 보완!
       let firstModelAsset = null;
       for (const a of session.assets) {
         if (a.enabled !== false && a.mediaType === 'image' && fs.existsSync(a.filePath)) {
           const isFlat = await isFlatlayProductOnlyImage(a.filePath);
-          if (!isFlat) { firstModelAsset = a; break; }
+          if (isFlat && a.kind === 'official') {
+            a.enabled = false;
+            a.label = `${a.label} (단품·자동제외)`;
+          } else if (!isFlat && !firstModelAsset) {
+            firstModelAsset = a;
+          }
+        }
+      }
+      // 만약 기본 3장이 모두 단품 누끼 컷뿐이었고 공식몰 컬러별 멀티구도가 있다면, 자동으로 1번 대표 컬러 실제 모델 구도를 불러옴!
+      if (!firstModelAsset && session.officialColorGroups?.length) {
+        const bestColor = [...session.officialColorGroups].sort((a, b) => (b.count || 0) - (a.count || 0))[0];
+        if (bestColor) {
+          try {
+            const {assets: angleAssets, splitColorAssets} = await downloadOfficialColorGroupAssets(bestColor, session.officialColorGroups, session.sourcesDir);
+            if (angleAssets.length) {
+              const nonOfficial = session.assets.filter(a => a.kind !== 'official');
+              session.assets = [...angleAssets, ...nonOfficial];
+              session.selectedColorTag = bestColor.colorTag;
+              session.splitColorAssets = splitColorAssets;
+              for (const a of angleAssets) {
+                if (!(await isFlatlayProductOnlyImage(a.filePath))) { firstModelAsset = a; break; }
+              }
+              addLog(`단품 누끼 컷 대신 [${bestColor.cleanName}] 본사 모델 착장 ${angleAssets.length}구도를 자동 로드했습니다.`);
+            }
+          } catch {}
         }
       }
       session.flow.heroAssetId = firstModelAsset ? firstModelAsset.id : null;
@@ -983,6 +1009,7 @@ const server = http.createServer(async (req, res) => {
       session.selectedColorTag = colorTag;
       session.splitColorAssets = splitColorAssets;
       session.fastTrackCache = null;
+      session.render.lastOutput = null; // 대표 컬러 전환 시 이전 컬러 완성 영상 미리보기 잔존 방지 (최근 완성 목록은 유지)
       let chosenHero = angleAssets[0] || null;
       for (const a of angleAssets) {
         if (!(await isFlatlayProductOnlyImage(a.filePath))) { chosenHero = a; break; }
@@ -1118,8 +1145,14 @@ const server = http.createServer(async (req, res) => {
           const target = session.assets.find(a => a.id === body.id && a.mediaType === 'image');
           if (target) {
             target.enabled = true;
+            const prevEnd = session.flow.secondaryHeroAssetId;
             session.flow.secondaryHeroAssetId = target.id;
-            if (session.flow.heroAssetId === target.id) session.flow.heroAssetId = null;
+            if (session.flow.heroAssetId === target.id) {
+              // 기존 시작과 겹치면 이전 종료(또는 다른 첫 이미지)와 스왑해 ★ 시작이 비지 않도록 보호!
+              const fallbackStart = (prevEnd && prevEnd !== target.id && session.assets.find(a => a.id === prevEnd))
+                || session.assets.find(a => a.mediaType === 'image' && a.id !== target.id);
+              session.flow.heroAssetId = fallbackStart ? fallbackStart.id : null;
+            }
             addLog(`Flow 종료 프레임(시작→종료 2장 연결)을 지정했습니다: ${target.label}`);
           }
         }
@@ -1351,8 +1384,15 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'POST' && url.pathname === '/api/flow/remote-cancel') {
       cancelRemoteFlow();
-      session.flow.message = 'Flow 자동 실행 중지를 요청했습니다…';
-      addLog('사용자가 Flow 원격 자동 실행 중지를 요청했습니다.');
+      const killedEgo = cancelActiveEgoFlow();
+      if (killedEgo) {
+        session.flow.busy = false;
+        session.flow.status = 'cancelled';
+        session.flow.message = '사용자가 AI 영상 생성을 중지했습니다.';
+      } else {
+        session.flow.message = 'Flow 자동 실행 중지를 요청했습니다…';
+      }
+      addLog('사용자가 Flow 자동 실행 중지를 요청했습니다.');
       saveSessionState();
       return sendJson(res, 200, await buildClientState());
     }
@@ -1533,10 +1573,13 @@ const server = http.createServer(async (req, res) => {
           });
         }
       }).catch(err => {
+        const isCancelled = /CANCELLED_BY_USER/.test(err?.message || '');
         session.flow.busy = false;
-        session.flow.status = 'error';
-        session.flow.message = err.message || '12초 원테이크 실행 중 오류가 발생했습니다.';
-        addLog(`[12초 원테이크 오류] ${session.flow.message}`);
+        session.flow.status = isCancelled ? 'cancelled' : 'error';
+        session.flow.message = isCancelled
+          ? '사용자가 AI 영상 생성을 중지했습니다.'
+          : (err.message || '12초 원테이크 실행 중 오류가 발생했습니다.');
+        addLog(isCancelled ? '[12초 원테이크] 사용자 중지 완료' : `[12초 원테이크 오류] ${session.flow.message}`);
         saveSessionState();
       });
 
