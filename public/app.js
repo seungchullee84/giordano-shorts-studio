@@ -70,6 +70,7 @@ function renderRecentStyles(list) {
 
 function renderFlowModels(models, currentId) {
   const sel = $('flowModelSelect');
+  if (!sel || !models) return;
   if (sel.options.length !== models.length) {
     sel.innerHTML = models.map(m => `<option value="${m.id}">${m.label}</option>`).join('');
   }
@@ -124,11 +125,11 @@ function renderFlowPresets(presets, currentPresetId) {
           method: 'POST',
           body: JSON.stringify({
             flow: {
-              modelId: $('flowModelSelect').value,
+              modelId: $('flowModelSelect')?.value || appState?.flow?.modelId || 'omni-1.2-flash-1080p',
               garmentCategory: $('flowGarmentCategorySelect')?.value || 'auto',
-              durationSec: Number($('flowDurationSelect').value || 15),
+              durationSec: Number($('flowDurationSelect')?.value || 12),
               presetId: preset.id,
-              customDirection: $('flowCustomDirection').value,
+              customDirection: $('flowCustomDirection')?.value ?? (appState?.flow?.customDirection || ''),
             },
           }),
         });
@@ -162,31 +163,33 @@ function renderFilmStrip(assets) {
       : `<img src="${asset.url}" alt="${asset.label}">`;
 
     const isHero = asset.mediaType === 'image' && appState?.flow?.heroAssetId === asset.id;
+    const tagText = isHero ? '★ 대표' : kindLabel(asset.kind);
 
     card.innerHTML = `
       <div class="asset-thumb-box">
         ${thumbHtml}
-        <span class="asset-tag ${asset.kind}">${isHero ? '★ 시작사진' : kindLabel(asset.kind)}</span>
+        <span class="asset-tag ${asset.kind}">${tagText}</span>
+        <button type="button" class="asset-del-float del-asset" title="삭제">✕</button>
       </div>
       <div class="asset-body">
         <div class="asset-name" title="${asset.label}">${idx + 1}. ${asset.label}</div>
         ${asset.mediaType === 'video' ? `
           <div class="trim-row">
-            <label>시작(초)<input type="number" class="trim-start" min="0" step="0.5" value="${asset.trimStart ?? 0}"></label>
-            <label>끝(초)<input type="number" class="trim-end" min="0.5" step="0.5" value="${asset.trimEnd ?? ''}" placeholder="전체"></label>
+            <label>시작<input type="number" class="trim-start" min="0" step="0.5" value="${asset.trimStart ?? 0}"></label>
+            <label>끝<input type="number" class="trim-end" min="0.5" step="0.5" value="${asset.trimEnd ?? ''}" placeholder="전체"></label>
           </div>
         ` : ''}
         <div class="asset-actions">
-          ${asset.mediaType === 'image' ? `<button type="button" class="mini-btn hero-pin ${isHero ? 'active' : ''}">${isHero ? '★ 시작프레임' : '☆ 시작지정'}</button>` : ''}
-          <button type="button" class="mini-btn move-left" ${idx === 0 ? 'disabled' : ''}>◀</button>
-          <button type="button" class="mini-btn move-right" ${idx === assets.length - 1 ? 'disabled' : ''}>▶</button>
-          <button type="button" class="mini-btn toggle-enable ${asset.enabled !== false ? 'active' : ''}">${asset.enabled === false ? '제외됨' : '사용중'}</button>
-          <button type="button" class="mini-btn del-asset">삭제</button>
+          ${asset.mediaType === 'image' ? `<button type="button" class="mini-btn hero-pin ${isHero ? 'active' : ''}" title="12초 AI 영상의 시작 사진으로 지정">${isHero ? '★ 대표' : '☆ 대표'}</button>` : ''}
+          <button type="button" class="mini-btn toggle-enable ${asset.enabled !== false ? 'active' : ''}">${asset.enabled === false ? '제외' : '사용'}</button>
+          <button type="button" class="mini-btn icon-only move-left" title="앞으로" ${idx === 0 ? 'disabled' : ''}>◀</button>
+          <button type="button" class="mini-btn icon-only move-right" title="뒤로" ${idx === assets.length - 1 ? 'disabled' : ''}>▶</button>
         </div>
       </div>
     `;
 
-    card.querySelector('.asset-thumb-box').addEventListener('click', () => {
+    card.querySelector('.asset-thumb-box').addEventListener('click', (e) => {
+      if (e.target.closest('.del-asset')) return;
       selectedAssetId = asset.id;
       previewOverride = null;
       renderAll();
@@ -199,7 +202,20 @@ function renderFilmStrip(assets) {
           body: JSON.stringify({action: 'set-hero', id: asset.id}),
         });
         renderAll();
-        showToast(`1번 시작 프레임 변경됨: ${asset.label}`);
+        showToast(`1번 구도(대표 시작) 지정됨: ${asset.label}`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    card.querySelector('.hero-pin-2')?.addEventListener('click', async () => {
+      try {
+        appState = await api('/api/assets/update', {
+          method: 'POST',
+          body: JSON.stringify({action: 'set-hero-2', id: asset.id}),
+        });
+        renderAll();
+        showToast(`2번 구도(측면·디테일) 지정됨: ${asset.label}`);
       } catch (err) {
         showToast(err.message);
       }
@@ -219,6 +235,46 @@ function renderFilmStrip(assets) {
   });
 }
 
+let showSafeGuide = true;
+
+function buildSafeGuideOverlayHtml() {
+  if (!showSafeGuide) return '';
+  return `
+    <div class="safe-guide-overlay" aria-hidden="true">
+      <div class="safe-guide-top">
+        <span class="safe-guide-tag">상단 가림 260px · 스토어 프로필 / 알림받기 / 닫기</span>
+      </div>
+      <div class="safe-guide-right">
+        <span class="safe-guide-vtag">우측 버튼 205px</span>
+      </div>
+      <div class="safe-guide-golden">
+        <span class="safe-guide-ok">✓ 쇼핑라이브 황금 안전 영역 (안 가림)</span>
+      </div>
+      <div class="safe-guide-bottom">
+        <div class="safe-guide-product-card">🛍 하단 가림 560px · 상품 구매 카드 · 제목 · 진행바</div>
+      </div>
+    </div>
+  `;
+}
+
+function syncSafeGuideButtons() {
+  const label = showSafeGuide ? '가림선 ON' : '가림선 OFF';
+  for (const id of ['toggleSafeGuideBtn', 'toggleLightboxGuideBtn']) {
+    const btn = $(id);
+    if (!btn) continue;
+    btn.textContent = label;
+    btn.classList.toggle('active', showSafeGuide);
+  }
+}
+
+function refreshSafeGuideInContainer(container) {
+  if (!container) return;
+  container.querySelectorAll('.safe-guide-overlay').forEach(el => el.remove());
+  if (showSafeGuide && container.querySelector('video, img')) {
+    container.insertAdjacentHTML('beforeend', buildSafeGuideOverlayHtml());
+  }
+}
+
 function renderPreview() {
   const screen = $('previewStage');
   const titleEl = $('stageTitle');
@@ -226,9 +282,9 @@ function renderPreview() {
   if (previewOverride) {
     titleEl.textContent = previewOverride.title || '미리보기';
     if (previewOverride.type === 'video') {
-      screen.innerHTML = `<video src="${previewOverride.url}" controls autoplay playsinline loop></video>`;
+      screen.innerHTML = `<video src="${previewOverride.url}" controls autoplay playsinline loop></video>${buildSafeGuideOverlayHtml()}`;
     } else {
-      screen.innerHTML = `<img src="${previewOverride.url}" alt="미리보기">`;
+      screen.innerHTML = `<img src="${previewOverride.url}" alt="미리보기">${buildSafeGuideOverlayHtml()}`;
     }
     return;
   }
@@ -236,7 +292,7 @@ function renderPreview() {
   const selected = appState.assets.find(a => a.id === selectedAssetId) || appState.assets[0];
   if (appState.render.lastOutput && !selectedAssetId) {
     titleEl.textContent = `완성 필름 · ${appState.render.lastOutput.durationSec}초`;
-    screen.innerHTML = `<video src="${appState.render.lastOutput.url}" controls playsinline></video>`;
+    screen.innerHTML = `<video src="${appState.render.lastOutput.url}" controls playsinline></video>${buildSafeGuideOverlayHtml()}`;
     return;
   }
 
@@ -253,9 +309,9 @@ function renderPreview() {
 
   titleEl.textContent = selected.label;
   if (selected.mediaType === 'video') {
-    screen.innerHTML = `<video src="${selected.url}" controls playsinline></video>`;
+    screen.innerHTML = `<video src="${selected.url}" controls playsinline></video>${buildSafeGuideOverlayHtml()}`;
   } else {
-    screen.innerHTML = `<img src="${selected.url}" alt="${selected.label}">`;
+    screen.innerHTML = `<img src="${selected.url}" alt="${selected.label}">${buildSafeGuideOverlayHtml()}`;
   }
 }
 
@@ -274,13 +330,19 @@ function stopBgmPreview() {
   const btn = $('previewBgmBtn');
   if (btn) {
     btn.classList.remove('active');
-    btn.textContent = '▶ 미리듣기';
+    btn.textContent = '▶ 듣기';
   }
 }
 
 async function toggleBgmPreview(forceTrackId = '') {
   const sel = $('builtinBgmSelect');
-  const targetId = forceTrackId || sel?.value || 'lounge-pad';
+  let targetId = forceTrackId || sel?.value || 'auto-random';
+  if (targetId === 'auto-random') {
+    const presets = (appState?.builtinBgmPresets || []).filter(p => p.id !== 'none');
+    const picked = presets[Math.floor(Math.random() * presets.length)];
+    targetId = picked?.id || 'lounge-pad';
+    showToast(`🎲 랜덤 미리듣기: ${picked?.label || targetId}`);
+  }
   const btn = $('previewBgmBtn');
   if (!targetId || targetId === 'none') {
     stopBgmPreview();
@@ -324,14 +386,18 @@ function renderBgmSelect(state) {
   if (!sel || !state) return;
   const presets = state.builtinBgmPresets || [];
   const customs = state.customBgmTracks || [];
-  const desired = state.options?.builtinBgm ?? 'lounge-pad';
+  const desired = state.options?.builtinBgm ?? 'auto-random';
   const sig = JSON.stringify({p: presets.map(x => x.id), c: customs.map(x => [x.id, x.label])});
   if (sel.dataset.sig !== sig) {
     sel.dataset.sig = sig;
     sel.innerHTML = '';
+    const autoOpt = document.createElement('option');
+    autoOpt.value = 'auto-random';
+    autoOpt.textContent = '🎲 자동 랜덤 (상품 분위기 맞춤 · 매번 다른 곡)';
+    sel.appendChild(autoOpt);
     if (customs.length) {
       const grpCustom = document.createElement('optgroup');
-      grpCustom.label = `내 MP3/WAV 보관함 (${customs.length}곡 · 바탕화면 숏츠BGM)`;
+      grpCustom.label = `내 MP3/WAV 보관함 (${customs.length}곡 · 구글드라이브 _BGM 연동)`;
       for (const tr of customs) {
         const opt = document.createElement('option');
         opt.value = tr.id;
@@ -405,43 +471,172 @@ function renderHookCandidates(candidates, currentHook) {
       if ($('factHookText')) $('factHookText').value = item.text;
       scheduleSaveFactsAndOptions();
       box.hidden = true;
-      if ($('toggleHookPickerBtn')) $('toggleHookPickerBtn').textContent = '✨ 10개 추천';
+      if ($('toggleHookPickerBtn')) $('toggleHookPickerBtn').textContent = '추천 10개';
       showToast(`🪝 ${idx + 1}번 후킹 멘트가 영상 첫 3초 자막에 적용되었습니다!`);
     });
     box.appendChild(btn);
   });
 }
 
+function collectSellingPointItemsFromUi() {
+  const wrap = $('sellingPointsChecklist');
+  if (!wrap) {
+    const raw = ($('factPoints')?.value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 5);
+    return raw.map(text => ({text, enabled: true}));
+  }
+  const items = [];
+  wrap.querySelectorAll('.sp-item-row').forEach(row => {
+    const chk = row.querySelector('.sp-item-check');
+    const inp = row.querySelector('.sp-item-input');
+    const text = String(inp?.value || '').trim();
+    if (text) items.push({text, enabled: chk ? chk.checked : true});
+  });
+  return items.slice(0, 8);
+}
+
+function syncHiddenPointsTextarea() {
+  const items = collectSellingPointItemsFromUi();
+  if ($('factPoints')) {
+    $('factPoints').value = items.filter(it => it.enabled).map(it => it.text).slice(0, 5).join('\n');
+  }
+}
+
+function renderSellingPointsChecklist(facts) {
+  const wrap = $('sellingPointsChecklist');
+  if (!wrap) return;
+  if (wrap.contains(document.activeElement)) return;
+
+  const items = (Array.isArray(facts.sellingPointItems) && facts.sellingPointItems.length)
+    ? facts.sellingPointItems
+    : (facts.sellingPoints || []).map(text => ({text, enabled: true}));
+
+  wrap.innerHTML = '';
+  if (!items.length) {
+    wrap.innerHTML = `<div class="sp-empty-note">소구점이 없습니다. 우측 [+ 소구점 추가]로 직접 넣을 수 있습니다.</div>`;
+    syncHiddenPointsTextarea();
+    return;
+  }
+
+  items.forEach((item, idx) => {
+    const row = document.createElement('div');
+    row.className = `sp-item-row ${item.enabled === false ? 'unchecked' : ''}`;
+    row.innerHTML = `
+      <input type="checkbox" class="sp-item-check" ${item.enabled !== false ? 'checked' : ''} title="이 소구점을 영상 자막에 포함">
+      <input type="text" class="sp-item-input" value="${String(item.text || '').replace(/"/g, '&quot;')}" placeholder="소구점 ${idx + 1} 문구 수정">
+      <button type="button" class="mini-btn sp-item-del" title="소구점 삭제">✕</button>
+    `;
+    const chk = row.querySelector('.sp-item-check');
+    const inp = row.querySelector('.sp-item-input');
+    const del = row.querySelector('.sp-item-del');
+    chk.addEventListener('change', () => {
+      row.classList.toggle('unchecked', !chk.checked);
+      syncHiddenPointsTextarea();
+      scheduleSaveFactsAndOptions();
+    });
+    inp.addEventListener('input', () => {
+      syncHiddenPointsTextarea();
+      scheduleSaveFactsAndOptions();
+    });
+    del.addEventListener('click', () => {
+      row.remove();
+      syncHiddenPointsTextarea();
+      scheduleSaveFactsAndOptions();
+    });
+    wrap.appendChild(row);
+  });
+  syncHiddenPointsTextarea();
+}
+
+function renderOfficialColorAngles(groups = [], selectedTag = '') {
+  const wrap = $('colorAngleChips');
+  if (!wrap) return;
+  if (!groups || !groups.length) {
+    wrap.innerHTML = `<span class="mini-label">품번을 불러오거나 우측 [🔄 구도 불러오기]를 누르면 공식몰 컬러별 멀티구도가 표시됩니다.</span>`;
+    return;
+  }
+  wrap.innerHTML = '';
+  const allBtn = document.createElement('button');
+  allBtn.type = 'button';
+  allBtn.className = `color-angle-chip ${!selectedTag ? 'active' : ''}`;
+  allBtn.textContent = '전 컬러 균형';
+  allBtn.addEventListener('click', () => applyOfficialColorAngles(''));
+  wrap.appendChild(allBtn);
+
+  groups.forEach(g => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `color-angle-chip ${String(selectedTag) === String(g.colorTag) ? 'active' : ''}`;
+    btn.innerHTML = `<span class="swatch-dot" style="background:${g.hex || '#888'}"></span><span>${g.cleanName || g.colorName} (${g.count}구도)</span>`;
+    btn.addEventListener('click', () => applyOfficialColorAngles(g.colorTag));
+    wrap.appendChild(btn);
+  });
+}
+
+async function applyOfficialColorAngles(colorTag) {
+  showLiveBanner('running', colorTag ? '공식몰 대표 1컬러 멀티구도 원본 불러오는 중…' : '전 컬러 균형 구성으로 전환 중…', '수집 중');
+  try {
+    appState = await api('/api/apply-color-angles', {
+      method: 'POST',
+      body: JSON.stringify({colorTag}),
+    });
+    selectedAssetId = appState.assets?.[0]?.id || null;
+    previewOverride = null;
+    renderAll();
+    showLiveBanner('done', colorTag ? '대표 1컬러 멀티구도 원본 로드 완료! (1·2구도 자동 지정)' : '전 컬러 균형 모드로 전환되었습니다.', '완료', 3200);
+  } catch (err) {
+    showLiveBanner('error', err.message, '', 4000);
+    showToast(err.message);
+  }
+}
+
+function syncPriceFieldsVisibility() {
+  const mode = $('priceDisplayModeSelect')?.value || 'consumer';
+  const consumerField = $('consumerPriceField');
+  const saleField = $('salePriceField');
+  const badgeField = $('priceBadgeField');
+  if (consumerField) consumerField.hidden = (mode === 'hide' || mode === 'sale-only');
+  if (saleField) saleField.hidden = (mode !== 'sale' && mode !== 'sale-only');
+  if (badgeField) badgeField.hidden = (mode !== 'sale' && mode !== 'sale-only');
+}
+
 function renderFactsAndOptions() {
   const {facts, product, options, bgm, flow} = appState;
-  $('factSourcePill').textContent = product?.sourceLabel || '직접 입력 모드';
-  if (document.activeElement !== $('factStyle')) $('factStyle').value = facts.style || '';
-  if (document.activeElement !== $('factPrice')) $('factPrice').value = facts.price || '';
-  if (document.activeElement !== $('factMaterial')) $('factMaterial').value = facts.material || '';
+  if ($('factSourcePill')) $('factSourcePill').textContent = product?.sourceLabel || '직접 입력';
+  if ($('factStyle') && document.activeElement !== $('factStyle')) $('factStyle').value = facts.style || '';
+  if ($('factPrice') && document.activeElement !== $('factPrice')) $('factPrice').value = facts.price || '';
+  if ($('factMaterial') && document.activeElement !== $('factMaterial')) $('factMaterial').value = facts.material || '';
+  if ($('factSalePrice') && document.activeElement !== $('factSalePrice')) $('factSalePrice').value = facts.salePrice || '';
+  if ($('factPriceBadge') && document.activeElement !== $('factPriceBadge')) $('factPriceBadge').value = facts.priceBadge || '';
+  if ($('priceDisplayModeSelect')) $('priceDisplayModeSelect').value = facts.priceDisplayMode || (facts.showPrice === false ? 'hide' : 'consumer');
+  syncPriceFieldsVisibility();
   if ($('factHookText') && document.activeElement !== $('factHookText')) $('factHookText').value = facts.hookText || '';
   renderTrendStrategy(appState.trendStrategy || null);
   renderHookCandidates(appState.hookCandidates || [], facts.hookText || '');
-  if (document.activeElement !== $('factHeadline')) $('factHeadline').value = facts.headline || facts.name || '';
-  if (document.activeElement !== $('factPoints')) $('factPoints').value = (facts.sellingPoints || []).join('\n');
+  if ($('factHeadline') && document.activeElement !== $('factHeadline')) $('factHeadline').value = facts.headline || facts.name || '';
+  renderSellingPointsChecklist(facts);
+  renderOfficialColorAngles(appState.officialColorGroups || [], appState.selectedColorTag || '');
 
   const colorWrap = $('colorPreviewWrap');
   const colorRow = $('colorChipRow');
-  if (facts.colors && facts.colors.length) {
-    colorWrap.hidden = false;
-    colorRow.innerHTML = facts.colors.map(c =>
-      `<span class="swatch-pill"><span class="swatch-dot" style="background:${c.hex || '#888'}"></span>${c.name}</span>`
-    ).join('');
-  } else {
-    colorWrap.hidden = true;
+  if (colorWrap && colorRow) {
+    if (facts.colors && facts.colors.length) {
+      colorWrap.hidden = false;
+      colorRow.innerHTML = facts.colors.map(c =>
+        `<span class="swatch-pill"><span class="swatch-dot" style="background:${c.hex || '#888'}"></span>${c.name}</span>`
+      ).join('');
+    } else {
+      colorWrap.hidden = true;
+    }
   }
 
-  $('bgmStatus').textContent = bgm
-    ? `적용된 BGM: ${bgm.originalName}`
-    : 'BGM 없음 (위 드롭존에 MP3/WAV 파일을 놓으면 자동 적용)';
-  $('removeBgmBtn').hidden = !bgm;
+  if ($('bgmCustomRow')) $('bgmCustomRow').hidden = !bgm;
+  if ($('bgmStatus')) {
+    $('bgmStatus').textContent = bgm ? `업로드 BGM: ${bgm.originalName}` : '';
+  }
+  if ($('removeBgmBtn')) $('removeBgmBtn').hidden = !bgm;
 
   if ($('frameLayoutSelect')) {
-    const validFrame = ['letterbox-black', 'top-header-full', 'fullscreen'].includes(options.frameLayout) ? options.frameLayout : 'letterbox-black';
+    const validFrame = ['shoppinglive-safe', 'top-header-full', 'letterbox-black', 'fullscreen'].includes(options.frameLayout) ? options.frameLayout : 'shoppinglive-safe';
     $('frameLayoutSelect').value = validFrame;
   }
   if ($('captionStyleSelect')) {
@@ -453,90 +648,52 @@ function renderFactsAndOptions() {
   renderBgmSelect(appState);
   if ($('includeSplitShowcaseCheck')) $('includeSplitShowcaseCheck').checked = options.includeSplitShowcase !== false;
   if ($('videoSpeedSelect')) $('videoSpeedSelect').value = String(options.videoSpeed ?? 1.3);
-  $('targetDurationInput').value = options.targetDurationSec ?? 17.5;
-  $('bgmVolumeInput').value = options.bgmVolume ?? 0.35;
-  $('bgmVolLabel').textContent = `${Math.round((options.bgmVolume ?? 0.35) * 100)}%`;
-  $('origVolumeInput').value = options.originalVolume ?? 0.8;
-  $('origVolLabel').textContent = `${Math.round((options.originalVolume ?? 0.8) * 100)}%`;
-  $('keepOriginalAudioCheck').checked = Boolean(options.keepOriginalAudio);
-  $('showLogoCheck').checked = facts.showLogo !== false;
-  $('showPriceCheck').checked = facts.showPrice !== false;
-  $('showColorsCheck').checked = facts.showColors !== false;
-  $('includeEndingCheck').checked = options.includeEnding !== false;
+  if ($('targetDurationInput')) $('targetDurationInput').value = options.targetDurationSec ?? 17.5;
+  if ($('bgmVolumeInput')) $('bgmVolumeInput').value = options.bgmVolume ?? 0.65;
+  if ($('bgmVolLabel')) $('bgmVolLabel').textContent = `${Math.round((options.bgmVolume ?? 0.65) * 100)}%`;
+  if ($('origVolumeInput')) $('origVolumeInput').value = options.originalVolume ?? 0.8;
+  if ($('origVolLabel')) $('origVolLabel').textContent = `${Math.round((options.originalVolume ?? 0.8) * 100)}%`;
+  if ($('keepOriginalAudioCheck')) $('keepOriginalAudioCheck').checked = Boolean(options.keepOriginalAudio);
+  if ($('showLogoCheck')) $('showLogoCheck').checked = facts.showLogo !== false;
+  if ($('showPriceCheck')) $('showPriceCheck').checked = facts.showPrice !== false;
+  if ($('showColorsCheck')) $('showColorsCheck').checked = facts.showColors !== false;
+  if ($('includeEndingCheck')) $('includeEndingCheck').checked = options.includeEnding !== false;
 
   renderFlowModels(appState.flowModels, flow.modelId);
   renderFlowPresets(appState.flowPresets, flow.presetId);
-  if (document.activeElement !== $('flowCustomDirection')) {
+  if ($('flowCustomDirection') && document.activeElement !== $('flowCustomDirection')) {
     $('flowCustomDirection').value = flow.customDirection || '';
   }
-  $('flowDurationSelect').value = String(flow.durationSec || 15);
+  if ($('flowDurationSelect')) $('flowDurationSelect').value = String(flow.durationSec || 12);
   if ($('flowGarmentCategorySelect')) {
     $('flowGarmentCategorySelect').value = flow.garmentCategory || 'auto';
   }
   if ($('garmentResolvedTag')) {
-    const catMap = {top: '현재: 👕 상의', outer: '현재: 🧥 아우터', bottom: '현재: 👖 하의'};
-    $('garmentResolvedTag').textContent = catMap[flow.resolvedCategory] ? `(${catMap[flow.resolvedCategory]})` : '';
+    const catMap = {top: '상의', outer: '아우터', bottom: '하의'};
+    $('garmentResolvedTag').textContent = catMap[flow.resolvedCategory] ? `· ${catMap[flow.resolvedCategory]}` : '';
   }
-  $('autoChainRenderCheck').checked = flow.autoChainRender !== false;
-  if ($('flowRemoteAutoBtn')) {
-    const btn = $('flowRemoteAutoBtn');
-    const spanEl = btn.querySelector('span');
+  if ($('autoChainRenderCheck')) $('autoChainRenderCheck').checked = flow.autoChainRender !== false;
+  if ($('flowOneTake12sBtn')) {
+    const btn = $('flowOneTake12sBtn');
     btn.disabled = Boolean(flow.busy || appState.render?.busy);
-    if (spanEl) {
-      spanEl.textContent = flow.busy
-        ? '⏳ Flow 자동 제작 중…'
-        : '⚡ 원클릭 Flow 자동 제작';
-    }
+    btn.textContent = flow.busy ? '⏳ 12초 움직이는 영상 제작 중…' : '🎬 12초 움직이는 영상 만들기 (1080p)';
   }
   if ($('flowRemoteCancelBtn')) {
     $('flowRemoteCancelBtn').hidden = !flow.busy;
   }
-  if ($('flowLaunchBtn')) {
-    const spanEl = $('flowLaunchBtn').querySelector('span');
-    if (spanEl) {
-      spanEl.textContent = flow.watchingDownloads
-        ? '🟢 수동 감시 중 · Flow 새 탭 + 프롬프트 복사'
-        : '📋 수동 모드 · 프롬프트 복사 + Flow 새 탭';
-    }
-  }
-  $('flowCreditBadge').textContent = `예상 약 ${flow.estimatedCredits} 크레딧`;
-
-  const heroBox = $('heroFrameBox');
-  const heroItem = (flow.preparedImages || [])[0];
-  if (heroBox && heroItem) {
-    heroBox.hidden = false;
-    $('heroFrameImg').src = heroItem.url;
-    $('heroFrameName').textContent = `대표 시작 사진: ${heroItem.filename} (2단계 카드에서 변경 가능)`;
-    const dlLink = $('heroDownloadLink');
-    if (dlLink) {
-      const sep = heroItem.url.includes('?') ? '&' : '?';
-      dlLink.href = `${heroItem.url}${sep}download=1`;
-      dlLink.setAttribute('download', heroItem.filename);
-    }
-  } else if (heroBox) {
-    heroBox.hidden = true;
-  }
+  if ($('flowCreditBadge')) $('flowCreditBadge').textContent = `12초 · 1080p · 약 ${flow.estimatedCredits} 크레딧`;
 
   const statusBox = $('flowStatusBox');
-  if (flow.message) {
-    statusBox.hidden = false;
-    const actionsHtml = (flow.actions || []).length
-      ? `<div style="margin-top:6px;opacity:0.85;">· ${flow.actions.join('<br>· ')}</div>`
-      : '';
-    statusBox.innerHTML = `${flow.message}${actionsHtml}`;
-  } else {
-    statusBox.hidden = true;
-  }
-
-  const promptWrap = $('flowPromptWrap');
-  if (flow.promptEn) {
-    promptWrap.hidden = false;
-    $('flowSummaryKo').textContent = flow.summaryKo || '';
-    if (document.activeElement !== $('flowPromptText')) {
-      $('flowPromptText').value = flow.promptEn;
+  if (statusBox) {
+    if (flow.message) {
+      statusBox.hidden = false;
+      const actionsHtml = (flow.actions || []).length
+        ? `<div style="margin-top:6px;opacity:0.85;">· ${flow.actions.join('<br>· ')}</div>`
+        : '';
+      statusBox.innerHTML = `${flow.message}${actionsHtml}`;
+    } else {
+      statusBox.hidden = true;
     }
-  } else {
-    promptWrap.hidden = true;
   }
 }
 
@@ -727,12 +884,66 @@ function renderStorageAndSync() {
 }
 
 function renderProgressAndOutputs() {
-  const {render, outputs, logs} = appState;
-  $('renderStageText').textContent = render.stage || '대기 중';
-  $('renderPercentText').textContent = `${render.progress || 0}%`;
-  $('renderProgressFill').style.width = `${render.progress || 0}%`;
-  $('renderBtn').disabled = Boolean(render.busy);
-  if ($('renderPhotosOnlyBtn')) $('renderPhotosOnlyBtn').disabled = Boolean(render.busy);
+  const {render, flow, sync, outputs, logs} = appState;
+  const anyBusy = Boolean(flow?.busy || render?.busy || sync?.busy);
+
+  let stageLabel = render.stage || '대기 중';
+  let pctValue = Number(render.progress || 0);
+  if (flow?.busy) {
+    stageLabel = flow.message || 'AI 12초 영상 제작 중…';
+    pctValue = Math.max(8, Math.min(98, Number(flow.progress || 25)));
+  } else if (render?.busy) {
+    stageLabel = render.stage || '최종 숏츠 합성 중…';
+    pctValue = Number(render.progress || 10);
+  } else if (sync?.busy) {
+    stageLabel = sync.message || '바탕화면 · 드라이브 저장 중…';
+    pctValue = 96;
+  }
+
+  $('renderStageText').textContent = stageLabel;
+  $('renderPercentText').textContent = `${pctValue}%`;
+  $('renderProgressFill').style.width = `${pctValue}%`;
+  $('renderBtn').disabled = Boolean(render.busy || flow?.busy);
+  if ($('renderPhotosOnlyBtn')) $('renderPhotosOnlyBtn').disabled = Boolean(render.busy || flow?.busy);
+
+  // 실시간 진행 모니터 (작업 중 자동 표시)
+  const monitor = $('liveMonitorPanel');
+  if (monitor) {
+    monitor.hidden = !anyBusy;
+    if (anyBusy) {
+      let activeStep = 1;
+      if (render?.busy || sync?.busy) activeStep = 6;
+      else if (flow?.step) activeStep = Number(flow.step);
+      else if (/1080p|다운로드/i.test(flow?.message || '')) activeStep = 5;
+      else if (/렌더링|생성 발사|생성 시작/i.test(flow?.message || '')) activeStep = 4;
+      else if (/업로드|장착|프롬프트/i.test(flow?.message || '')) activeStep = 3;
+      else if (/접속|프로젝트|옵션|실행 중/i.test(flow?.message || '')) activeStep = 2;
+
+      document.querySelectorAll('#liveStepsBar .live-step').forEach(el => {
+        const s = Number(el.dataset.step || 0);
+        el.classList.toggle('done', s < activeStep);
+        el.classList.toggle('active', s === activeStep);
+      });
+
+      const snapWrap = $('liveSnapWrap');
+      const snapImg = $('liveSnapImg');
+      if (snapWrap && snapImg) {
+        if (flow?.busy && flow?.liveSnapUrl) {
+          snapWrap.hidden = false;
+          snapImg.src = flow.liveSnapUrl;
+        } else {
+          snapWrap.hidden = true;
+        }
+      }
+
+      const miniLogs = $('liveMiniLogs');
+      if (miniLogs) {
+        miniLogs.innerHTML = (logs || []).slice(0, 6).map(l =>
+          `<li><span class="log-time">${l.time}</span><span>${l.message}</span></li>`
+        ).join('');
+      }
+    }
+  }
 
   const errEl = $('renderErrorText');
   if (render.error) {
@@ -743,6 +954,7 @@ function renderProgressAndOutputs() {
   }
 
   $('outputCountLabel').textContent = `${outputs.length}편`;
+  if ($('logCountLabel')) $('logCountLabel').textContent = `${(logs || []).length}건`;
   const listEl = $('outputsList');
   if (!outputs.length) {
     listEl.innerHTML = `<p class="muted-line">아직 완성된 영상이 없습니다.</p>`;
@@ -781,7 +993,7 @@ function renderProgressAndOutputs() {
     }
   }
 
-  if ($('activityLogs')) $('activityLogs').innerHTML = (logs || []).slice(0, 18).map(l =>
+  if ($('activityLogs')) $('activityLogs').innerHTML = (logs || []).slice(0, 28).map(l =>
     `<li><span class="log-time">${l.time}</span><span>${l.message}</span></li>`
   ).join('');
 }
@@ -944,7 +1156,7 @@ async function loadProduct() {
     showToast(err.message);
   } finally {
     $('loadProductBtn').disabled = false;
-    $('loadProductBtn').textContent = '품번 불러오기';
+    $('loadProductBtn').textContent = '불러오기';
   }
 }
 
@@ -1023,46 +1235,52 @@ function scheduleSaveFactsAndOptions() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     try {
-      const sellingPoints = $('factPoints').value
-        .split(/\r?\n/)
-        .map(s => s.trim())
-        .filter(Boolean)
-        .slice(0, 5);
+      const sellingPointItems = collectSellingPointItemsFromUi();
+      const sellingPoints = sellingPointItems.filter(it => it.enabled).map(it => it.text).slice(0, 5);
+      const priceDisplayMode = $('priceDisplayModeSelect')?.value || 'consumer';
+      if ($('showPriceCheck')) $('showPriceCheck').checked = priceDisplayMode !== 'hide';
+      const curFacts = appState?.facts || {};
+      const curOpts = appState?.options || {};
+      const curFlow = appState?.flow || {};
       appState = await api('/api/facts/update', {
         method: 'POST',
         body: JSON.stringify({
           facts: {
-            style: $('factStyle').value,
-            price: $('factPrice').value,
-            material: $('factMaterial').value,
-            headline: $('factHeadline').value,
-            hookText: $('factHookText') ? $('factHookText').value : '',
-            productUrl: $('factProductUrlInput') ? $('factProductUrlInput').value : '',
+            style: $('factStyle') ? $('factStyle').value : (curFacts.style || ''),
+            price: $('factPrice') ? $('factPrice').value : (curFacts.price || ''),
+            salePrice: $('factSalePrice') ? $('factSalePrice').value : (curFacts.salePrice || ''),
+            priceBadge: $('factPriceBadge') ? $('factPriceBadge').value : (curFacts.priceBadge || ''),
+            priceDisplayMode,
+            material: $('factMaterial') ? $('factMaterial').value : (curFacts.material || ''),
+            headline: $('factHeadline') ? $('factHeadline').value : (curFacts.headline || ''),
+            hookText: $('factHookText') ? $('factHookText').value : (curFacts.hookText || ''),
+            productUrl: $('factProductUrlInput') ? $('factProductUrlInput').value : (curFacts.productUrl || ''),
             sellingPoints,
-            showLogo: $('showLogoCheck').checked,
-            showPrice: $('showPriceCheck').checked,
-            showColors: $('showColorsCheck').checked,
+            sellingPointItems,
+            showLogo: $('showLogoCheck') ? $('showLogoCheck').checked : (curFacts.showLogo !== false),
+            showPrice: priceDisplayMode !== 'hide' && ($('showPriceCheck') ? $('showPriceCheck').checked : true),
+            showColors: $('showColorsCheck') ? $('showColorsCheck').checked : (curFacts.showColors !== false),
           },
           options: {
-            frameLayout: $('frameLayoutSelect')?.value || 'letterbox-black',
-            captionStyle: $('captionStyleSelect')?.value || 'reels-highlight',
-            captionPosition: $('captionPositionSelect')?.value || 'safe-lower',
-            transitionStyle: $('transitionStyleSelect')?.value || 'fade',
-            builtinBgm: $('builtinBgmSelect')?.value ?? 'lounge-pad',
-            includeSplitShowcase: $('includeSplitShowcaseCheck') ? $('includeSplitShowcaseCheck').checked : true,
-            videoSpeed: Number($('videoSpeedSelect')?.value || 1.3),
-            targetDurationSec: Number($('targetDurationInput').value || 17.5),
-            bgmVolume: Number($('bgmVolumeInput').value || 0.35),
-            originalVolume: Number($('origVolumeInput').value || 0.8),
-            keepOriginalAudio: $('keepOriginalAudioCheck').checked,
-            includeEnding: $('includeEndingCheck').checked,
+            frameLayout: $('frameLayoutSelect')?.value || curOpts.frameLayout || 'shoppinglive-safe',
+            captionStyle: $('captionStyleSelect')?.value || curOpts.captionStyle || 'reels-highlight',
+            captionPosition: $('captionPositionSelect')?.value || curOpts.captionPosition || 'safe-lower',
+            transitionStyle: $('transitionStyleSelect')?.value || curOpts.transitionStyle || 'fade',
+            builtinBgm: $('builtinBgmSelect')?.value ?? curOpts.builtinBgm ?? 'lounge-pad',
+            includeSplitShowcase: $('includeSplitShowcaseCheck') ? $('includeSplitShowcaseCheck').checked : (curOpts.includeSplitShowcase !== false),
+            videoSpeed: Number($('videoSpeedSelect')?.value || curOpts.videoSpeed || 1.3),
+            targetDurationSec: Number($('targetDurationInput')?.value || curOpts.targetDurationSec || 17.5),
+            bgmVolume: Number($('bgmVolumeInput')?.value || curOpts.bgmVolume || 0.65),
+            originalVolume: Number($('origVolumeInput')?.value || curOpts.originalVolume || 0.8),
+            keepOriginalAudio: $('keepOriginalAudioCheck') ? $('keepOriginalAudioCheck').checked : Boolean(curOpts.keepOriginalAudio),
+            includeEnding: $('includeEndingCheck') ? $('includeEndingCheck').checked : (curOpts.includeEnding !== false),
           },
           flow: {
-            modelId: $('flowModelSelect').value,
-            garmentCategory: $('flowGarmentCategorySelect')?.value || 'auto',
-            durationSec: Number($('flowDurationSelect').value || 15),
-            presetId: appState?.flow?.presetId || 'top-signature-lookbook',
-            customDirection: $('flowCustomDirection').value,
+            modelId: $('flowModelSelect')?.value || curFlow.modelId || 'omni-1.2-flash-1080p',
+            garmentCategory: $('flowGarmentCategorySelect')?.value || curFlow.garmentCategory || 'auto',
+            durationSec: Number($('flowDurationSelect')?.value || curFlow.durationSec || 12),
+            presetId: curFlow.presetId || 'top-signature-lookbook',
+            customDirection: $('flowCustomDirection') ? $('flowCustomDirection').value : (curFlow.customDirection || ''),
           },
         }),
       });
@@ -1209,7 +1427,7 @@ $('flowLaunchBtn')?.addEventListener('click', async () => {
   }
 });
 
-$('flowImportBtn').addEventListener('click', async () => {
+$('flowImportBtn')?.addEventListener('click', async () => {
   try {
     appState = await api('/api/flow/import-latest', {method: 'POST'});
     selectedAssetId = appState.assets[0]?.id || null;
@@ -1221,20 +1439,18 @@ $('flowImportBtn').addEventListener('click', async () => {
   }
 });
 
-$('copyPromptBtn').addEventListener('click', async () => {
-  const txt = $('flowPromptText').value || appState?.flow?.promptEn || '';
-  if (!txt) return showToast('먼저 9:16 준비 버튼을 눌러 프롬프트를 생성해 주세요.');
+$('copyPromptBtn')?.addEventListener('click', async () => {
+  const txt = $('flowPromptText')?.value || appState?.flow?.promptEn || '';
+  if (!txt) return showToast('먼저 프롬프트를 생성해 주세요.');
   try {
     await navigator.clipboard.writeText(txt);
     showToast('원본 보존 프롬프트를 클립보드에 복사했습니다.');
   } catch {
-    $('flowPromptText').select();
-    document.execCommand('copy');
-    showToast('프롬프트를 복사했습니다.');
+    showToast('프롬프트 복사에 실패했습니다.');
   }
 });
 
-$('removeBgmBtn').addEventListener('click', async () => {
+$('removeBgmBtn')?.addEventListener('click', async () => {
   appState = await api('/api/assets/update', {method: 'POST', body: JSON.stringify({action: 'remove-bgm'})});
   renderAll();
 });
@@ -1242,33 +1458,40 @@ $('removeBgmBtn').addEventListener('click', async () => {
 async function triggerRender(photosOnly = false) {
   showLiveBanner('running', photosOnly ? '사진만으로 숏츠 제작을 시작합니다…' : '최종 숏츠 제작을 시작합니다…', '준비 중');
   try {
+    const curFacts = appState?.facts || {};
+    const curOpts = appState?.options || {};
+    const priceDisplayMode = $('priceDisplayModeSelect')?.value || curFacts.priceDisplayMode || 'consumer';
     await api('/api/facts/update', {
       method: 'POST',
       body: JSON.stringify({
         facts: {
-          style: $('factStyle').value,
-          price: $('factPrice').value,
-          material: $('factMaterial').value,
-          headline: $('factHeadline').value,
-          hookText: $('factHookText') ? $('factHookText').value : '',
-          sellingPoints: $('factPoints').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 5),
-          showLogo: $('showLogoCheck').checked,
-          showPrice: $('showPriceCheck').checked,
-          showColors: $('showColorsCheck').checked,
+          style: $('factStyle') ? $('factStyle').value : (curFacts.style || ''),
+          price: $('factPrice') ? $('factPrice').value : (curFacts.price || ''),
+          salePrice: $('factSalePrice') ? $('factSalePrice').value : (curFacts.salePrice || ''),
+          priceBadge: $('factPriceBadge') ? $('factPriceBadge').value : (curFacts.priceBadge || ''),
+          priceDisplayMode,
+          material: $('factMaterial') ? $('factMaterial').value : (curFacts.material || ''),
+          headline: $('factHeadline') ? $('factHeadline').value : (curFacts.headline || ''),
+          hookText: $('factHookText') ? $('factHookText').value : (curFacts.hookText || ''),
+          sellingPointItems: collectSellingPointItemsFromUi(),
+          sellingPoints: collectSellingPointItemsFromUi().filter(it => it.enabled).map(it => it.text).slice(0, 5),
+          showLogo: $('showLogoCheck') ? $('showLogoCheck').checked : (curFacts.showLogo !== false),
+          showPrice: priceDisplayMode !== 'hide' && ($('showPriceCheck') ? $('showPriceCheck').checked : true),
+          showColors: $('showColorsCheck') ? $('showColorsCheck').checked : (curFacts.showColors !== false),
         },
         options: {
-          frameLayout: $('frameLayoutSelect')?.value || 'letterbox-black',
-          captionStyle: $('captionStyleSelect')?.value || 'reels-highlight',
-            captionPosition: $('captionPositionSelect')?.value || 'safe-lower',
-          transitionStyle: $('transitionStyleSelect')?.value || 'fade',
-          builtinBgm: $('builtinBgmSelect')?.value ?? 'lounge-pad',
-          includeSplitShowcase: $('includeSplitShowcaseCheck') ? $('includeSplitShowcaseCheck').checked : true,
-          videoSpeed: Number($('videoSpeedSelect')?.value || 1.3),
-            targetDurationSec: Number($('targetDurationInput').value || 17.5),
-          bgmVolume: Number($('bgmVolumeInput').value || 0.35),
-          originalVolume: Number($('origVolumeInput').value || 0.8),
-          keepOriginalAudio: $('keepOriginalAudioCheck').checked,
-          includeEnding: $('includeEndingCheck').checked,
+          frameLayout: $('frameLayoutSelect')?.value || curOpts.frameLayout || 'shoppinglive-safe',
+          captionStyle: $('captionStyleSelect')?.value || curOpts.captionStyle || 'reels-highlight',
+          captionPosition: $('captionPositionSelect')?.value || curOpts.captionPosition || 'safe-lower',
+          transitionStyle: $('transitionStyleSelect')?.value || curOpts.transitionStyle || 'fade',
+          builtinBgm: $('builtinBgmSelect')?.value ?? curOpts.builtinBgm ?? 'lounge-pad',
+          includeSplitShowcase: $('includeSplitShowcaseCheck') ? $('includeSplitShowcaseCheck').checked : (curOpts.includeSplitShowcase !== false),
+          videoSpeed: Number($('videoSpeedSelect')?.value || curOpts.videoSpeed || 1.3),
+          targetDurationSec: Number($('targetDurationInput')?.value || curOpts.targetDurationSec || 17.5),
+          bgmVolume: Number($('bgmVolumeInput')?.value || curOpts.bgmVolume || 0.65),
+          originalVolume: Number($('origVolumeInput')?.value || curOpts.originalVolume || 0.8),
+          keepOriginalAudio: $('keepOriginalAudioCheck') ? $('keepOriginalAudioCheck').checked : Boolean(curOpts.keepOriginalAudio),
+          includeEnding: $('includeEndingCheck') ? $('includeEndingCheck').checked : (curOpts.includeEnding !== false),
         },
       }),
     });
@@ -1317,7 +1540,7 @@ if (savedTheme === 'light' || savedTheme === 'dark') {
 }
 
 [
-  'factStyle', 'factPrice', 'factMaterial', 'factHeadline', 'factHookText', 'factPoints',
+  'factStyle', 'factPrice', 'factSalePrice', 'factPriceBadge', 'priceDisplayModeSelect', 'factMaterial', 'factHeadline', 'factHookText', 'factPoints',
   'frameLayoutSelect', 'captionStyleSelect', 'captionPositionSelect', 'transitionStyleSelect', 'builtinBgmSelect', 'includeSplitShowcaseCheck',
   'videoSpeedSelect', 'targetDurationInput', 'bgmVolumeInput', 'origVolumeInput',
   'keepOriginalAudioCheck', 'showLogoCheck', 'showPriceCheck', 'showColorsCheck', 'includeEndingCheck',
@@ -1325,11 +1548,87 @@ if (savedTheme === 'light' || savedTheme === 'dark') {
 ].forEach(id => {
   const el = $(id);
   el?.addEventListener('input', () => {
-    if (id === 'bgmVolumeInput') $('bgmVolLabel').textContent = `${Math.round(Number(el.value) * 100)}%`;
-    if (id === 'origVolumeInput') $('origVolLabel').textContent = `${Math.round(Number(el.value) * 100)}%`;
+    if (id === 'bgmVolumeInput' && $('bgmVolLabel')) $('bgmVolLabel').textContent = `${Math.round(Number(el.value) * 100)}%`;
+    if (id === 'origVolumeInput' && $('origVolLabel')) $('origVolLabel').textContent = `${Math.round(Number(el.value) * 100)}%`;
+    if (id === 'priceDisplayModeSelect') syncPriceFieldsVisibility();
     scheduleSaveFactsAndOptions();
   });
-  el?.addEventListener('change', scheduleSaveFactsAndOptions);
+  el?.addEventListener('change', () => {
+    if (id === 'priceDisplayModeSelect') syncPriceFieldsVisibility();
+    scheduleSaveFactsAndOptions();
+  });
+});
+
+$('addSellingPointBtn')?.addEventListener('click', () => {
+  const wrap = $('sellingPointsChecklist');
+  if (!wrap) return;
+  wrap.querySelectorAll('.sp-empty-note').forEach(el => el.remove());
+  const row = document.createElement('div');
+  row.className = 'sp-item-row';
+  row.innerHTML = `
+    <input type="checkbox" class="sp-item-check" checked title="이 소구점을 영상 자막에 포함">
+    <input type="text" class="sp-item-input" value="" placeholder="새 소구점을 입력해 주세요 (예: 가볍고 포근한 덕다운 충전재)">
+    <button type="button" class="mini-btn sp-item-del" title="소구점 삭제">✕</button>
+  `;
+  const chk = row.querySelector('.sp-item-check');
+  const inp = row.querySelector('.sp-item-input');
+  const del = row.querySelector('.sp-item-del');
+  chk.addEventListener('change', () => { row.classList.toggle('unchecked', !chk.checked); syncHiddenPointsTextarea(); scheduleSaveFactsAndOptions(); });
+  inp.addEventListener('input', () => { syncHiddenPointsTextarea(); scheduleSaveFactsAndOptions(); });
+  del.addEventListener('click', () => { row.remove(); syncHiddenPointsTextarea(); scheduleSaveFactsAndOptions(); });
+  wrap.appendChild(row);
+  inp.focus();
+});
+
+  $('refreshOfficialColorsBtn')?.addEventListener('click', async () => {
+  showLiveBanner('running', '공식몰에서 컬러별 멀티구도 사진을 불러오는 중…', '조회 중');
+  try {
+    appState = await api('/api/official-color-gallery', {
+      method: 'POST',
+      body: JSON.stringify({input: $('factStyle')?.value || $('styleInput')?.value || appState?.facts?.style || ''}),
+    });
+    renderAll();
+    showLiveBanner('done', `공식몰 컬러 ${(appState.officialColorGroups || []).length}종 멀티구도 조회 완료!`, '완료', 3000);
+  } catch (err) {
+    showLiveBanner('error', err.message, '', 4000);
+    showToast(err.message);
+  }
+});
+
+$('flowOneTake12sBtn')?.addEventListener('click', async () => {
+  showLiveBanner('running', '🎬 대표 1컬러 12초 원테이크 (1080p · 총 20초 경쾌 템포) 생성을 시작합니다…', '실행 중');
+  try {
+    appState = await api('/api/flow/one-take-12s', {
+      method: 'POST',
+      body: JSON.stringify({
+        durationSec: 12,
+        autoChainRender: $('autoChainRenderCheck') ? $('autoChainRenderCheck').checked : true,
+      }),
+    });
+    renderAll();
+    refreshState();
+  } catch (err) {
+    showLiveBanner('error', err.message, '', 4500);
+    showToast(err.message);
+  }
+});
+
+$('flowMultiAngleBtn')?.addEventListener('click', async () => {
+  showLiveBanner('running', '🎞 대표 1컬러 2구도×6초 (1080p) 병렬 생성을 시작합니다…', '실행 중');
+  try {
+    appState = await api('/api/flow/multi-angle-auto', {
+      method: 'POST',
+      body: JSON.stringify({
+        angleDurationSec: 6,
+        autoChainRender: $('autoChainRenderCheck') ? $('autoChainRenderCheck').checked : true,
+      }),
+    });
+    renderAll();
+    refreshState();
+  } catch (err) {
+    showLiveBanner('error', err.message, '', 4500);
+    showToast(err.message);
+  }
 });
 
 $('flowGarmentCategorySelect')?.addEventListener('change', async () => {
@@ -1338,15 +1637,15 @@ $('flowGarmentCategorySelect')?.addEventListener('change', async () => {
       method: 'POST',
       body: JSON.stringify({
         flow: {
-          modelId: $('flowModelSelect').value,
+          modelId: $('flowModelSelect')?.value || appState?.flow?.modelId || 'omni-1.2-flash-1080p',
           garmentCategory: $('flowGarmentCategorySelect').value,
-          durationSec: Number($('flowDurationSelect').value || 15),
-          customDirection: $('flowCustomDirection').value,
+          durationSec: Number($('flowDurationSelect')?.value || 12),
+          customDirection: $('flowCustomDirection')?.value ?? (appState?.flow?.customDirection || ''),
         },
       }),
     });
     renderFactsAndOptions();
-    showToast('선택한 의류 구분에 맞춰 프롬프트와 추천 연출을 재설정했습니다!');
+    showToast('선택한 의류 구분에 맞춰 추천 연출을 전환했습니다.');
   } catch (err) {
     showToast(err.message);
   }
@@ -1405,9 +1704,21 @@ function openFilmLightbox() {
     bigImg.alt = img.alt || '크게 보기';
     body.appendChild(bigImg);
   }
+  refreshSafeGuideInContainer(body);
+  syncSafeGuideButtons();
   modal.hidden = false;
 }
 
+function toggleSafeGuideOverlay() {
+  showSafeGuide = !showSafeGuide;
+  syncSafeGuideButtons();
+  refreshSafeGuideInContainer($('previewStage'));
+  refreshSafeGuideInContainer($('lightboxBody'));
+  showToast(showSafeGuide ? '👁 쇼핑라이브 UI 가림선을 표시합니다. (실제 영상 파일에는 안 찍힘)' : '👁 쇼핑라이브 가림선을 숨겼습니다.');
+}
+
+$('toggleSafeGuideBtn')?.addEventListener('click', toggleSafeGuideOverlay);
+$('toggleLightboxGuideBtn')?.addEventListener('click', toggleSafeGuideOverlay);
 $('expandPreviewBtn')?.addEventListener('click', openFilmLightbox);
 $('closeLightboxBtn')?.addEventListener('click', closeFilmLightbox);
 $('lightboxBackdrop')?.addEventListener('click', closeFilmLightbox);
@@ -1443,7 +1754,7 @@ $('libraryBgmFileInput')?.addEventListener('change', async () => {
       body: file,
     });
     renderAll();
-    showToast(`💿 [${file.name}] 보관함 추가 및 선택 완료! (바탕화면 숏츠BGM 폴더에 저장됨)`);
+    showToast(`💿 [${file.name}] 보관함 추가 완료! (구글드라이브 지오다노_숏츠/_BGM 저장)`);
   } catch (err) {
     showToast(err.message);
   } finally {
@@ -1457,7 +1768,7 @@ $('toggleHookPickerBtn')?.addEventListener('click', () => {
   const btn = $('toggleHookPickerBtn');
   if (!box) return;
   box.hidden = !box.hidden;
-  if (btn) btn.textContent = box.hidden ? '✨ 10개 추천' : '▲ 추천 닫기';
+  if (btn) btn.textContent = box.hidden ? '추천 10개' : '닫기';
 });
 $('clearHookBtn')?.addEventListener('click', () => {
   if ($('factHookText')) $('factHookText').value = '';

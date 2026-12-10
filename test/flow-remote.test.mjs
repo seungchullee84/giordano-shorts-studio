@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {CAPTION_POSITION_KEYS, CAPTION_STYLE_KEYS, FRAME_LAYOUT_KEYS, buildCaptionTimelineSpecs, buildGlobalMergedCaptions, normalizeVideoSpeed, resolveCaptionLayout, resolveFrameLayout} from '../lib/video-renderer.mjs';
+import {CAPTION_POSITION_KEYS, CAPTION_STYLE_KEYS, FRAME_LAYOUT_KEYS, buildCaptionTimelineSpecs, buildGlobalMergedCaptions, normalizeVideoSpeed, resolveCaptionLayout, resolveEffectivePriceInfo, resolveFrameLayout, resolveSelectedSellingPoints} from '../lib/video-renderer.mjs';
+import {buildDualAnglePrompts, buildSingle12sPrompt} from '../lib/flow-multi-angle.mjs';
 import {generateHookMentions} from '../lib/hook-generator.mjs';
 import {buildTrendStrategy} from '../lib/trend-engine.mjs';
 import {PLATFORM_URLS, runMultiPlatformPrepare} from '../lib/multi-upload-remote.mjs';
@@ -52,10 +53,16 @@ test('동영상 재생 속도 기본 1.3배속 및 안전 범위 검증', () => 
   assert.equal(normalizeVideoSpeed(0.2), 0.75);
 });
 
-test('스모크 유리 계열 자막 스타일 3종 · 상·하단 블랙 레터박스 및 모바일 UI 회피 검증', () => {
+test('스모크 유리 계열 자막 스타일 3종 · 쇼핑라이브 안전 풀화면 및 모바일 UI 회피 검증', () => {
   assert.equal(CAPTION_STYLE_KEYS.length, 3);
   assert.equal(CAPTION_POSITION_KEYS.length, 3);
-  assert.equal(FRAME_LAYOUT_KEYS.length, 3);
+  assert.equal(FRAME_LAYOUT_KEYS.length, 4);
+  const sl = resolveFrameLayout('shoppinglive-safe');
+  assert.equal(sl.key, 'shoppinglive-safe');
+  assert.equal(sl.stageH, 1920);
+  assert.ok(sl.topSafeH >= 250, '쇼핑라이브 상단 스토어 프로필 안전 여백이 250px 이상이어야 함');
+  assert.ok(sl.bottomSafeH >= 550, '쇼핑라이브 하단 상품 구매 카드 안전 여백이 550px 이상이어야 함');
+  assert.ok(sl.rightSafeW >= 200, '쇼핑라이브 우측 버튼 안전 여백이 200px 이상이어야 함');
   const lb = resolveFrameLayout('letterbox-black');
   assert.equal(lb.key, 'letterbox-black');
   assert.equal(lb.topBarH, 210);
@@ -64,12 +71,15 @@ test('스모크 유리 계열 자막 스타일 3종 · 상·하단 블랙 레터
   const th = resolveFrameLayout('top-header-full');
   assert.equal(th.topBarH, 355);
   assert.equal(th.stageH, 1565);
+  assert.equal(th.bottomSafeH, 0, '상단 헤더+전신 풀폭은 하단 검정 바가 0px이어야 함');
 
   const def = resolveCaptionLayout();
   assert.equal(def.styleKey, 'reels-highlight');
   assert.equal(def.posKey, 'safe-lower');
-  assert.equal(def.frameLayout, 'letterbox-black');
-  assert.ok(def.bottomPx >= 460, '풀화면 폴백 시에도 모바일 하단 아이디 회피 높이(460px+) 확보');
+  assert.equal(def.frameLayout, 'shoppinglive-safe');
+  assert.ok(def.bottomPx >= 570, '쇼핑라이브 안전 풀화면 기본 자막이 상품 카드 위(570px+)에 위치해야 함');
+  assert.ok(def.topPx >= 260, '쇼핑라이브 안전 풀화면 상단 자막이 프로필 아래(260px+)에 위치해야 함');
+  assert.ok(def.rightPx >= 200, '우측 버튼 회피 여백(200px+) 확보');
   const upper = resolveCaptionLayout({captionStyle: 'lookbook-center', captionPosition: 'upper-title', frameLayout: 'fullscreen'});
   assert.equal(upper.isCentered, true);
   assert.equal(upper.isUpper, true);
@@ -366,15 +376,23 @@ test('3대 플랫폼 동시 자동 준비 URL 상수 및 완성 영상 누락 �
 
 
 test('핵심 UI 버튼 이벤트 리스너 전수 연결 검증 (무반응 버튼 원천 차단)', () => {
+  const htmlSource = fs.readFileSync(path.resolve('public/index.html'), 'utf8');
   const appSource = fs.readFileSync(path.resolve('public/app.js'), 'utf8');
   const requiredButtonIds = [
+    'loadProductBtn',
+    'refreshOfficialColorsBtn',
+    'flowOneTake12sBtn',
+    'flowRemoteCancelBtn',
+    'toggleHookPickerBtn',
+    'clearHookBtn',
+    'addSellingPointBtn',
     'previewBgmBtn',
     'addLibraryBgmBtn',
     'openBgmFolderBtn',
-    'toggleHookPickerBtn',
-    'clearHookBtn',
-    'toggleTrendDetailBtn',
-    'applyTrendBtn',
+    'toggleSafeGuideBtn',
+    'expandPreviewBtn',
+    'renderBtn',
+    'renderPhotosOnlyBtn',
     'pasteProductUrlBtn',
     'clearProductUrlBtn',
     'copyPublishTitleBtn',
@@ -386,8 +404,48 @@ test('핵심 UI 버튼 이벤트 리스너 전수 연결 검증 (무반응 버�
   ];
   for (const id of requiredButtonIds) {
     assert.ok(
+      htmlSource.includes(`id="${id}"`),
+      `public/index.html에 핵심 버튼이 누락되었습니다: ${id}`
+    );
+    assert.ok(
       appSource.includes(`'${id}'`) && appSource.includes('addEventListener'),
       `public/app.js에 버튼 이벤트 연결이 누락되었습니다: ${id}`
     );
   }
+});
+
+test('금액 표시 선택(정가·행사가·취소선·숨김) · 소구점 체크 선택 · 방식 B 2구도 프롬프트 검증', () => {
+  const sale = resolveEffectivePriceInfo({
+    price: '59,800원',
+    salePrice: '49,800원',
+    priceBadge: '백화점 특가',
+    priceDisplayMode: 'sale',
+    showPrice: true,
+  });
+  assert.equal(sale.show, true);
+  assert.equal(sale.strikeText, '59,800원');
+  assert.equal(sale.highlightText, '49,800원');
+  assert.equal(sale.badgeText, '백화점 특가');
+
+  const hidden = resolveEffectivePriceInfo({price: '59,800원', priceDisplayMode: 'hide'});
+  assert.equal(hidden.show, false);
+
+  const selected = resolveSelectedSellingPoints({
+    sellingPointItems: [
+      {text: '가벼운 덕다운 충전재', enabled: true},
+      {text: '제외할 문구', enabled: false},
+      {text: '이지 레이어드 브이넥', enabled: true},
+    ],
+  });
+  assert.deepEqual(selected, ['가벼운 덕다운 충전재', '이지 레이어드 브이넥']);
+
+  const dualPrompts = buildDualAnglePrompts({garmentCategory: 'outer', productName: '덕다운 경량 베스트'});
+  assert.equal(dualPrompts.length, 3);
+  assert.ok(dualPrompts[0].includes('100% unchanged'));
+  assert.ok(dualPrompts[1].includes('85mm gimbal push-in'));
+  assert.ok(dualPrompts[2].includes('arc-orbit gimbal'));
+
+  const p12 = buildSingle12sPrompt({garmentCategory: 'outer', presetId: 'top-outer-detail', productName: '덕다운 경량 베스트'});
+  assert.ok(p12.includes('Breaking stillness in 0.2 seconds'));
+  assert.ok(p12.includes('100% unchanged'));
 });
