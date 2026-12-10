@@ -1834,6 +1834,13 @@ button:disabled {
   }
 }
 
+@media (max-width: 768px) {
+  #recentStylesWrap,
+  .recent-styles {
+    display: none !important;
+  }
+}
+
 @media (max-width: 560px) {
   .topbar {
     padding: 0 12px;
