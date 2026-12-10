@@ -13,7 +13,7 @@ import {
   fetchOfficialColorGroupsByStyle,
   loadProductByInput,
 } from './lib/product-loader.mjs';
-import {findFlowEgoTurboPath, runDualAngleEgoFlow, runSingle12sEgoFlow} from './lib/flow-multi-angle.mjs';
+import {findFlowEgoTurboPath, isFlatlayProductOnlyImage, runDualAngleEgoFlow, runSingle12sEgoFlow} from './lib/flow-multi-angle.mjs';
 import {loadLocalMannequinAndVideos} from './lib/local-mannequin-loader.mjs';
 import {createOfficialCutout} from './lib/cutout.mjs';
 import {
@@ -913,7 +913,15 @@ const server = http.createServer(async (req, res) => {
         customDirection: session.flow.customDirection,
         garmentCategory: session.flow.garmentCategory,
       });
-      session.flow.heroAssetId = null;
+      // 모델 착장 컷만 시작 프레임으로 우선 배정 (사람 없는 단품 누끼 컷 자동 회피!)
+      let firstModelAsset = null;
+      for (const a of session.assets) {
+        if (a.enabled !== false && a.mediaType === 'image' && fs.existsSync(a.filePath)) {
+          const isFlat = await isFlatlayProductOnlyImage(a.filePath);
+          if (!isFlat) { firstModelAsset = a; break; }
+        }
+      }
+      session.flow.heroAssetId = firstModelAsset ? firstModelAsset.id : null;
       session.flow.secondaryHeroAssetId = null;
       await buildPreparedFlowImages();
       session.flow.promptEn = promptData.promptEn;
@@ -969,14 +977,20 @@ const server = http.createServer(async (req, res) => {
       );
       if (!angleAssets.length) throw new Error('선택한 컬러의 모델 이미지를 불러오지 못했습니다.');
 
-      const keepOthers = session.assets.filter(a => a.kind !== 'official');
+      // 다른 대표 컬러로 전환하면 이전 컬러로 만든 Flow AI 영상은 혼입 방지를 위해 자동 제거!
+      const keepOthers = session.assets.filter(a => a.kind !== 'official' && a.kind !== 'flow');
       session.assets = [...angleAssets, ...keepOthers];
       session.selectedColorTag = colorTag;
       session.splitColorAssets = splitColorAssets;
-      session.flow.heroAssetId = angleAssets[0]?.id || null;
+      session.fastTrackCache = null;
+      let chosenHero = angleAssets[0] || null;
+      for (const a of angleAssets) {
+        if (!(await isFlatlayProductOnlyImage(a.filePath))) { chosenHero = a; break; }
+      }
+      session.flow.heroAssetId = chosenHero?.id || null;
       session.flow.secondaryHeroAssetId = null;
       await buildPreparedFlowImages();
-      addLog(`대표 1컬러 [${chosen.cleanName}] ${angleAssets.length}구도 원본 로드 완료 (타 컬러 ${Math.max(0, splitColorAssets.length - 1)}색상 3분할 보관)`);
+      addLog(`대표 1컬러 [${chosen.cleanName}] ${angleAssets.length}구도 원본 로드 완료 (이전 AI 영상 정리 · 타 컬러 ${Math.max(0, splitColorAssets.length - 1)}색상 3분할 보관)`);
       saveSessionState();
       return sendJson(res, 200, await buildClientState());
     }
@@ -1363,6 +1377,14 @@ const server = http.createServer(async (req, res) => {
       const hero1 = allImageAssets.find(a => a.id === heroId) || enabledImageAssets[0] || allImageAssets[0];
       const endId = body.endAssetId !== undefined ? body.endAssetId : session.flow.secondaryHeroAssetId;
       const hero2 = (endId && endId !== hero1.id) ? (allImageAssets.find(a => a.id === endId) || null) : null;
+
+      // 절대 철칙 가드: 사람 없는 단품(바닥/누끼) 컷이 시작·종료 프레임으로 들어가면 AI가 가짜 모델·변질된 옷을 창조하므로 즉시 차단!
+      if (await isFlatlayProductOnlyImage(hero1.filePath)) {
+        throw new Error('원본 변질 차단: 선택한 [★ 시작] 사진이 모델 없는 단품 제품 사진입니다! 2단계에서 원하는 대표 컬러를 누른 뒤, 실제 본사 모델 착용 사진을 [★ 시작]으로 지정해 주세요.');
+      }
+      if (hero2 && await isFlatlayProductOnlyImage(hero2.filePath)) {
+        throw new Error('원본 변질 차단: 선택한 [◎ 종료] 사진이 모델 없는 단품 제품 사진입니다! 같은 모델의 실제 착용 컷을 [◎ 종료]로 지정하거나 해제해 주세요.');
+      }
       const durSec = Math.max(8, Math.min(12, Math.round(Number(body.durationSec ?? 12))));
       const autoChain = body.autoChainRender !== undefined ? Boolean(body.autoChainRender) : Boolean(session.flow.autoChainRender);
       session.flow.autoChainRender = autoChain;
