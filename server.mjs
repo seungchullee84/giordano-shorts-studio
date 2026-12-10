@@ -974,9 +974,9 @@ const server = http.createServer(async (req, res) => {
       session.selectedColorTag = colorTag;
       session.splitColorAssets = splitColorAssets;
       session.flow.heroAssetId = angleAssets[0]?.id || null;
-      session.flow.secondaryHeroAssetId = angleAssets[1]?.id || null;
+      session.flow.secondaryHeroAssetId = null;
       await buildPreparedFlowImages();
-      addLog(`대표 1컬러 [${chosen.cleanName}] ${angleAssets.length}구도 원본 로드 완료 (1·2구도 자동 지정, 타 컬러 ${Math.max(0, splitColorAssets.length - 1)}색상 3분할 보관)`);
+      addLog(`대표 1컬러 [${chosen.cleanName}] ${angleAssets.length}구도 원본 로드 완료 (타 컬러 ${Math.max(0, splitColorAssets.length - 1)}색상 3분할 보관)`);
       saveSessionState();
       return sendJson(res, 200, await buildClientState());
     }
@@ -1097,12 +1097,17 @@ const server = http.createServer(async (req, res) => {
           addLog(`Flow 1번 구도(대표 시작)를 변경했습니다: ${target.label}`);
         }
       } else if (body.action === 'set-hero-2' && body.id) {
-        const target = session.assets.find(a => a.id === body.id && a.mediaType === 'image');
-        if (target) {
-          target.enabled = true;
-          session.flow.secondaryHeroAssetId = target.id;
-          if (session.flow.heroAssetId === target.id) session.flow.heroAssetId = null;
-          addLog(`Flow 2번 구도(측면·디테일)를 지정했습니다: ${target.label}`);
+        if (session.flow.secondaryHeroAssetId === body.id) {
+          session.flow.secondaryHeroAssetId = null;
+          addLog('Flow 종료 프레임 지정을 해제했습니다 (시작 1장 단독 모드).');
+        } else {
+          const target = session.assets.find(a => a.id === body.id && a.mediaType === 'image');
+          if (target) {
+            target.enabled = true;
+            session.flow.secondaryHeroAssetId = target.id;
+            if (session.flow.heroAssetId === target.id) session.flow.heroAssetId = null;
+            addLog(`Flow 종료 프레임(시작→종료 2장 연결)을 지정했습니다: ${target.label}`);
+          }
         }
       } else if (body.action === 'remove-bgm') {
         session.bgm = null;
@@ -1353,9 +1358,11 @@ const server = http.createServer(async (req, res) => {
       if (!allImageAssets.length) {
         throw new Error('먼저 품번을 불러오거나 시작 사진을 추가해 주세요.');
       }
-      // 사용자가 2단계에서 ★ 대표로 지정한 사진은 제외 상태여도 최우선 시작 프레임으로 사용
+      // 사용자가 2단계에서 ★ 시작으로 지정한 사진은 제외 상태여도 최우선 시작 프레임으로 사용
       const heroId = body.heroAssetId || session.flow.heroAssetId;
       const hero1 = allImageAssets.find(a => a.id === heroId) || enabledImageAssets[0] || allImageAssets[0];
+      const endId = body.endAssetId !== undefined ? body.endAssetId : session.flow.secondaryHeroAssetId;
+      const hero2 = (endId && endId !== hero1.id) ? (allImageAssets.find(a => a.id === endId) || null) : null;
       const durSec = Math.max(8, Math.min(12, Math.round(Number(body.durationSec ?? 12))));
       const autoChain = body.autoChainRender !== undefined ? Boolean(body.autoChainRender) : Boolean(session.flow.autoChainRender);
       session.flow.autoChainRender = autoChain;
@@ -1364,7 +1371,9 @@ const server = http.createServer(async (req, res) => {
       session.flow.step = 1;
       session.flow.progress = 6;
       session.flow.liveSnapPath = '';
-      session.flow.message = `대표 1컬러 ${durSec}초 원테이크 (1080p · 1.3배속 경쾌 템포) 생성 시작…`;
+      session.flow.message = hero2
+        ? `시작 → 종료 2장 연결 ${durSec}초 (1080p · 패스트트랙) 생성 시작…`
+        : `대표 1컬러 ${durSec}초 원테이크 (1080p · 패스트트랙) 생성 시작…`;
       addLog(session.flow.message);
 
       const oneWorkDir = path.join(session.dir, `flow-12s-${Date.now()}`);
@@ -1399,6 +1408,7 @@ const server = http.createServer(async (req, res) => {
 
       runSingle12sEgoFlow({
         framePath: hero1.filePath,
+        endFramePath: hero2?.filePath || '',
         durationSec: durSec,
         garmentCategory: resolvedCat,
         presetId: session.flow.presetId || '',

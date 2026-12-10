@@ -163,12 +163,14 @@ function renderFilmStrip(assets) {
       : `<img src="${asset.url}" alt="${asset.label}">`;
 
     const isHero = asset.mediaType === 'image' && appState?.flow?.heroAssetId === asset.id;
-    const tagText = isHero ? '★ 대표' : kindLabel(asset.kind);
+    const isHero2 = asset.mediaType === 'image' && appState?.flow?.secondaryHeroAssetId === asset.id;
+    const tagText = isHero ? '★ 시작' : (isHero2 ? '◎ 종료' : kindLabel(asset.kind));
+    const tagExtraCls = isHero ? 'hero-start' : (isHero2 ? 'hero-end' : asset.kind);
 
     card.innerHTML = `
       <div class="asset-thumb-box">
         ${thumbHtml}
-        <span class="asset-tag ${asset.kind}">${tagText}</span>
+        <span class="asset-tag ${tagExtraCls}">${tagText}</span>
         <button type="button" class="asset-del-float del-asset" title="삭제">✕</button>
       </div>
       <div class="asset-body">
@@ -179,8 +181,13 @@ function renderFilmStrip(assets) {
             <label>끝<input type="number" class="trim-end" min="0.5" step="0.5" value="${asset.trimEnd ?? ''}" placeholder="전체"></label>
           </div>
         ` : ''}
+        ${asset.mediaType === 'image' ? `
+          <div class="asset-actions frame-role-row">
+            <button type="button" class="mini-btn hero-pin ${isHero ? 'active' : ''}" title="AI 영상 시작 프레임 지정">${isHero ? '★ 시작' : '☆ 시작'}</button>
+            <button type="button" class="mini-btn hero-pin-2 ${isHero2 ? 'active end-active' : ''}" title="AI 영상 종료 프레임 지정 (다시 누르면 해제)">${isHero2 ? '◎ 종료' : '○ 종료'}</button>
+          </div>
+        ` : ''}
         <div class="asset-actions">
-          ${asset.mediaType === 'image' ? `<button type="button" class="mini-btn hero-pin ${isHero ? 'active' : ''}" title="12초 AI 영상의 시작 사진으로 지정">${isHero ? '★ 대표' : '☆ 대표'}</button>` : ''}
           <button type="button" class="mini-btn toggle-enable ${asset.enabled !== false ? 'active' : ''}">${asset.enabled === false ? '제외' : '사용'}</button>
           <button type="button" class="mini-btn icon-only move-left" title="앞으로" ${idx === 0 ? 'disabled' : ''}>◀</button>
           <button type="button" class="mini-btn icon-only move-right" title="뒤로" ${idx === assets.length - 1 ? 'disabled' : ''}>▶</button>
@@ -210,12 +217,13 @@ function renderFilmStrip(assets) {
 
     card.querySelector('.hero-pin-2')?.addEventListener('click', async () => {
       try {
+        const wasSelected = appState?.flow?.secondaryHeroAssetId === asset.id;
         appState = await api('/api/assets/update', {
           method: 'POST',
           body: JSON.stringify({action: 'set-hero-2', id: asset.id}),
         });
         renderAll();
-        showToast(`2번 구도(측면·디테일) 지정됨: ${asset.label}`);
+        showToast(wasSelected ? '◎ 종료 프레임 해제됨 (시작 1장 단독 모드)' : `◎ 종료 프레임 지정됨 (시작→종료 2장 연결): ${asset.label}`);
       } catch (err) {
         showToast(err.message);
       }
@@ -675,8 +683,11 @@ function renderFactsAndOptions() {
   if ($('autoChainRenderCheck')) $('autoChainRenderCheck').checked = flow.autoChainRender !== false;
   if ($('flowOneTake12sBtn')) {
     const btn = $('flowOneTake12sBtn');
+    const hasEnd = Boolean(flow.secondaryHeroAssetId && flow.secondaryHeroAssetId !== flow.heroAssetId);
     btn.disabled = Boolean(flow.busy || appState.render?.busy);
-    btn.textContent = flow.busy ? '⏳ 12초 움직이는 영상 제작 중…' : '🎬 12초 움직이는 영상 만들기 (1080p)';
+    btn.textContent = flow.busy
+      ? '⏳ 12초 움직이는 영상 제작 중…'
+      : (hasEnd ? '🎬 시작 → 종료 12초 움직이는 영상 만들기 (1080p)' : '🎬 12초 움직이는 영상 만들기 (1080p)');
   }
   if ($('flowRemoteCancelBtn')) {
     $('flowRemoteCancelBtn').hidden = !flow.busy;

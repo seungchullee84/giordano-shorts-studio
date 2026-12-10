@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {CAPTION_POSITION_KEYS, CAPTION_STYLE_KEYS, FRAME_LAYOUT_KEYS, buildCaptionTimelineSpecs, buildGlobalMergedCaptions, normalizeVideoSpeed, resolveCaptionLayout, resolveEffectivePriceInfo, resolveFrameLayout, resolveSelectedSellingPoints} from '../lib/video-renderer.mjs';
-import {buildDualAnglePrompts, buildSingle12sPrompt} from '../lib/flow-multi-angle.mjs';
+import {buildDualAnglePrompts, buildSingle12sPrompt, buildStartToEnd12sPrompt} from '../lib/flow-multi-angle.mjs';
 import {generateHookMentions} from '../lib/hook-generator.mjs';
 import {buildTrendStrategy} from '../lib/trend-engine.mjs';
 import {PLATFORM_URLS, runMultiPlatformPrepare} from '../lib/multi-upload-remote.mjs';
@@ -449,4 +449,8 @@ test('금액 표시 선택(정가·행사가·취소선·숨김) · 소구점 �
   assert.ok(p12.includes('Breaking stillness in 0.2 seconds'));
   assert.ok(p12.includes('100% unchanged'));
   assert.ok(!p12.includes('변우석'), '유명인 이름은 Flow 프롬프트에서 자동 제거되어야 합니다: ' + p12);
+
+  const p2e = buildStartToEnd12sPrompt({garmentCategory: 'top', presetId: 'top-360-spin', productName: '[변우석] 퍼펙트 크루넥 티셔츠'});
+  assert.ok(p2e.includes('exact ending frame'));
+  assert.ok(!p2e.includes('변우석'));
 });
