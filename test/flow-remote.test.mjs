@@ -445,7 +445,8 @@ test('금액 표시 선택(정가·행사가·취소선·숨김) · 소구점 �
   assert.ok(dualPrompts[1].includes('85mm gimbal push-in'));
   assert.ok(dualPrompts[2].includes('arc-orbit gimbal'));
 
-  const p12 = buildSingle12sPrompt({garmentCategory: 'outer', presetId: 'top-outer-detail', productName: '덕다운 경량 베스트'});
+  const p12 = buildSingle12sPrompt({garmentCategory: 'outer', presetId: 'top-outer-detail', productName: '[변우석] 덕다운 경량 베스트'});
   assert.ok(p12.includes('Breaking stillness in 0.2 seconds'));
   assert.ok(p12.includes('100% unchanged'));
+  assert.ok(!p12.includes('변우석'), '유명인 이름은 Flow 프롬프트에서 자동 제거되어야 합니다: ' + p12);
 });
