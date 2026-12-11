@@ -114,6 +114,9 @@
   - **Google 드라이브 완전 연동 (`lib/storage-sync.mjs`, `lib/bgm-library.mjs`, `lib/publish-kit.mjs`)**: `G:\내 드라이브\지오다노_숏츠`에 완성 숏츠 `.mp4`, 커스텀 BGM(`_BGM/`), 스토어 URL·품번별 상품 URL·드라이브 직통 폴더 설정(`_설정/`) 양방향 자동 동기화(민감 폴더 ID·URL은 GitHub 미포함, 로컬 `data/` + 드라이브 `_설정/`에만 안전 보관).
   - **패스트트랙 병렬 사전 제작 · 시작→종료 2장 보간 · 버그 12건 전수 수정 (`lib/video-renderer.mjs`, `lib/flow-multi-angle.mjs`, `server.mjs`)**: Flow 12초 생성 중 타 컬러·3분할·엔딩·BGM을 백그라운드 사전 제작해 최종 합성 속도 대폭 단축, `★ 시작 → ◎ 종료` 2장 보간 및 상단 스토리보드 도크(`⇄ 바꾸기`), 단품 누끼 자동 감지·차단(`isFlatlayProductOnlyImage`), 유명인 태그(`[변우석]` 등) 자동 제거, 대표 컬러 변경 시 이전 AI 영상 자동 초기화.
   - **Mollie 에디토리얼 UI 개편 · 상품등록기 품번 연동 · 모바일 최적화 (`public/style.css`, `public/app.js`, `server.mjs`)**: `Pretendard` 웹폰트 + 캐시미어 라이트/에스프레소 필름 스테이지 적용, `0.0.0.0:4180` 모바일 네트워크 바인딩, 상품등록기 `[▷ 숏츠등록기]` 클릭 시 `?style=XXXXXX` 품번 자동 수신·불러오기, 모바일(`<= 768px`)에서 길어지는 최근 품번 히스토리(`#recentStylesWrap`) 숨김 처리.
+- **2026-12-11**:
+  - **숏츠 렌더링 시 다수 도스창 팝업 완전 제거 (`lib/video-renderer.mjs`, `lib/cutout.mjs`, `lib/flow-multi-angle.mjs`)**: `ffmpeg`·`ffprobe`·`rembg`·`taskkill` 실행 4곳에 `windowsHide: true` 추가해 숏츠 제작 중 콘솔 창 팝업 0개 달성.
+  - **PC 독립 마네킨 로더 테스트 안정화 (`test/studio.test.mjs`)**: 특정 PC 전용 품번 폴더(`116958`/`375908`)가 없는 PC에서도 실제 바탕화면 품번 폴더로 자동 검증하도록 보강, 전체 단위·통합 테스트 **24/24 PASS** 및 `4180` 서버 재기동 검증 완료.
 
 
 ## 3. 다음 할 일 (인수인계)
