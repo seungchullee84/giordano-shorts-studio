@@ -1735,26 +1735,26 @@ button:disabled {
   object-fit: contain;
 }
 
-/* 상단 실시간 작업 배너 & 토스트 */
+/* 상단 실시간 작업 배너 & 토스트 (헤더 아래 눈높이에 선명하게 표시) */
 .live-work-banner {
   position: fixed;
-  top: 14px;
+  top: 76px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 9500;
   pointer-events: none;
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  max-width: min(92vw, 620px);
-  padding: 10px 18px;
+  gap: 10px;
+  max-width: min(92vw, 680px);
+  padding: 13px 24px;
   border-radius: var(--radius-pill);
   background: var(--espresso);
-  border: 1px solid var(--espresso-line);
+  border: 1.5px solid rgba(243, 210, 153, 0.55);
   color: #ffffff;
-  font-size: var(--text-sm);
+  font-size: 14.5px;
   font-weight: 700;
-  box-shadow: 0 12px 32px rgba(28, 18, 11, 0.35);
+  box-shadow: 0 16px 40px rgba(20, 14, 9, 0.44);
 }
 
 .live-work-banner.done {
@@ -1878,4 +1878,248 @@ button:disabled {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* === 여성 쇼호스트 음성 패널 (Gemini TTS · BGM 자동 덕킹) === */
+.showhost-panel {
+  margin-top: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-soft, rgba(120, 106, 90, 0.06));
+  border: 1px solid var(--border-subtle, rgba(120, 106, 90, 0.16));
+}
+.showhost-toggle {
+  margin: 0;
+  font-weight: 600;
+  font-size: 13px;
+}
+.showhost-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.showhost-select-row {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr auto auto;
+  gap: 6px;
+  align-items: center;
+}
+.showhost-controls textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 70px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+#showhostPreviewAudio {
+  width: 100%;
+  height: 36px;
+  margin-top: 2px;
+}
+@media (max-width: 680px) {
+  .showhost-select-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* === v2.0 3컬럼 와이드 스튜디오 전면 개편 (대형 사진·구도 + 대형 대본 에디터) === */
+.ver-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent, #1f1b18);
+  color: #fff;
+  vertical-align: middle;
+  margin-left: 4px;
+}
+.topbar-v2 {
+  max-width: 1760px;
+  margin: 0 auto;
+  gap: 16px;
+}
+.topbar-search {
+  flex: 1;
+  max-width: 560px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.topbar-search input {
+  flex: 1;
+  min-width: 180px;
+  height: 40px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.recent-styles-bar {
+  max-width: 1760px;
+  margin: 0 auto;
+  padding: 6px 24px 0;
+}
+
+.studio-grid-v2 {
+  max-width: 1760px !important;
+  grid-template-columns: minmax(420px, 1.25fr) minmax(380px, 1.05fr) 390px !important;
+  gap: 18px !important;
+  align-items: start;
+}
+
+.col-photos,
+.col-script {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* 좌측: 2배 커진 대형 2열 사진 그리드 */
+.film-strip-large {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+  max-height: 76vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.film-strip-large .asset-card {
+  min-height: 290px;
+}
+.film-strip-large .asset-thumb,
+.film-strip-large .asset-media {
+  height: 250px !important;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+}
+.frame-dock-v2 {
+  margin-bottom: 10px;
+}
+
+/* 중앙: 대형 성우 대본 에디터 */
+.script-hero-card {
+  border: 1.5px solid rgba(154, 108, 48, 0.35) !important;
+}
+.script-guide-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.script-guide-pills span {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(154, 108, 48, 0.12);
+  color: var(--ink-muted, #6b5d4f);
+}
+.script-large-editor {
+  width: 100%;
+  min-height: 185px !important;
+  font-size: 15px !important;
+  line-height: 1.72 !important;
+  padding: 13px 14px !important;
+  border-radius: 12px !important;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.script-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* 우측: 추가 제작 옵션 접이식 */
+.stage-more-actions {
+  margin-top: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.stage-more-actions summary {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 248, 238, 0.78);
+  cursor: pointer;
+}
+.stage-more-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+@media (max-width: 1320px) {
+  .studio-grid-v2 {
+    grid-template-columns: minmax(340px, 1.1fr) minmax(320px, 1fr) 360px !important;
+  }
+}
+@media (max-width: 1120px) {
+  .studio-grid-v2 {
+    grid-template-columns: 1fr 370px !important;
+  }
+  .col-script {
+    grid-column: 1;
+  }
+  .col-stage {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+@media (max-width: 820px) {
+  .studio-grid-v2 {
+    grid-template-columns: 1fr !important;
+  }
+  .col-stage {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .topbar-v2 {
+    flex-wrap: wrap;
+  }
+  .topbar-search {
+    order: 3;
+    max-width: 100%;
+    width: 100%;
+  }
+}
+
+/* 8초 영상 사진 1장 단독 선택 요약 바 & 깔끔한 단일 선택 버튼 */
+.frame-dock-single {
+  grid-template-columns: 1fr !important;
+  padding: 10px 12px;
+}
+.frame-dock-single .slot-sub-note {
+  display: block;
+  font-size: 11px;
+  color: var(--soft-gray);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+.frame-role-single {
+  display: block;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--oat);
+}
+.frame-role-single .role-seg-btn {
+  width: 100%;
+  padding: 7px 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.frame-role-single .role-seg-btn:not(.start-on) {
+  color: var(--soft-gray);
+}
+.frame-role-single .role-seg-btn:not(.start-on):hover {
+  color: var(--ink);
+  background: var(--oat-deep);
+}
+.asset-card.is-start .frame-role-single {
+  border-color: var(--copper);
 }

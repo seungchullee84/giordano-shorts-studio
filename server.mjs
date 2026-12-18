@@ -14,6 +14,8 @@ import {
   loadProductByInput,
 } from './lib/product-loader.mjs';
 import {cancelActiveEgoFlow, findFlowEgoTurboPath, isFlatlayProductOnlyImage, runDualAngleEgoFlow, runSingle12sEgoFlow} from './lib/flow-multi-angle.mjs';
+import {buildVids8sStylePrompt, cancelActiveEgoVids, resolveVidsMotionPreset, runVids8sEgoFlow, VIDS_MOTION_PRESETS} from './lib/vids-ego.mjs';
+import {SFX_PRESETS} from './lib/sfx-synth.mjs';
 import {loadLocalMannequinAndVideos} from './lib/local-mannequin-loader.mjs';
 import {createOfficialCutout} from './lib/cutout.mjs';
 import {
@@ -36,7 +38,17 @@ import {
   openOrConnectRemoteChrome,
   runRemoteFlowPipeline,
 } from './lib/flow-remote.mjs';
-import {prebakeFastTrackAssets, probeMedia, renderShortsVideo} from './lib/video-renderer.mjs';
+import {prebakeFastTrackAssets, prebakeVidsHybridAssets, probeMedia, renderShortsVideo} from './lib/video-renderer.mjs';
+import {MOTION_STYLE_PRESETS, REGULAR_BBC_PALETTE_IDS, REGULAR_MOTION_STYLE_IDS} from './lib/motion-graphics.mjs';
+import {
+  buildShowhostScript,
+  DEFAULT_SHOWHOST_SPEED,
+  DEFAULT_SHOWHOST_VOICE,
+  generateShowhostScriptWithGemini,
+  getShowhostTtsStatus,
+  normalizeShowhostSpeed,
+  synthesizeShowhostAudio,
+} from './lib/showhost-tts.mjs';
 import {generateHookMentions} from './lib/hook-generator.mjs';
 import {buildTrendStrategy} from './lib/trend-engine.mjs';
 import {
@@ -146,7 +158,7 @@ function createInitialSession() {
       builtinBgm: 'auto-random', // 'auto-random' | 'lounge-pad' | ... | 'none'
       lastRandomBgmId: '',
       includeSplitShowcase: true,
-      targetDurationSec: 17.5,
+      targetDurationSec: 25.0,
       videoSpeed: 1.3,
       includeEnding: true,
       keepOriginalAudio: false,
@@ -154,6 +166,19 @@ function createInitialSession() {
       bgmVolume: 0.65,
       preserveOrder: false,
       studioTone: '#efeae2',
+      dynamicPhotoCinema: true,
+      motionStyle: 'auto-random',
+      lastRandomMotionStyle: '',
+      lastRandomBbcPalette: '',
+      vidsMotionPreset: 'auto-random',
+      lastRandomVidsPreset: '',
+      sfxEnabled: true,
+      lastUsedSfxIds: [],
+      includeSevenDayShipping: true,
+      showhostEnabled: true,
+      showhostVoice: DEFAULT_SHOWHOST_VOICE,
+      showhostSpeed: DEFAULT_SHOWHOST_SPEED,
+      showhostScript: '',
     },
     render: {
       busy: false,
@@ -620,8 +645,15 @@ async function buildClientState() {
     flowModels: Object.values(FLOW_MODELS),
     flowPresets: Object.values(FLOW_PRESETS),
     builtinBgmPresets: Object.values(BUILTIN_BGM_PRESETS),
+    motionStylePresets: Object.values(MOTION_STYLE_PRESETS),
+    vidsMotionPresets: VIDS_MOTION_PRESETS,
+    sfxPresets: Object.values(SFX_PRESETS),
     customBgmTracks,
     desktopBgmDir: getDesktopBgmDir(),
+    showhostTts: getShowhostTtsStatus(),
+    autoShowhostScript: (session.product || session.facts?.headline || session.facts?.name)
+      ? buildShowhostScript(session.facts, {includeSevenDayShipping: session.options?.includeSevenDayShipping !== false}).fullText
+      : '',
     product: session.product,
     facts: {...session.facts, storeUrl: session.facts.productUrl || loadPublishSettingsSync(dataDir).storeUrl, storeName: loadPublishSettingsSync(dataDir).storeName},
     trendStrategy: session.product || session.facts?.headline || session.facts?.name
@@ -952,6 +984,12 @@ const server = http.createServer(async (req, res) => {
       await buildPreparedFlowImages();
       session.flow.promptEn = promptData.promptEn;
       session.flow.summaryKo = promptData.summaryKo;
+      const autoSh = await generateShowhostScriptWithGemini(session.facts, {
+        includeSevenDayShipping: session.options?.includeSevenDayShipping !== false,
+        hasMannequinPhotos: session.assets.some(a => a.enabled !== false && a.kind === 'mannequin'),
+        storeName: loadPublishSettingsSync(dataDir).storeName || '동탄롯데 지오다노',
+      }).catch(() => buildShowhostScript(session.facts, {includeSevenDayShipping: session.options?.includeSevenDayShipping !== false}));
+      session.options.showhostScript = autoSh.fullText;
       saveSessionState();
 
       return sendJson(res, 200, await buildClientState());
@@ -1396,12 +1434,13 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/flow/remote-cancel') {
       cancelRemoteFlow();
       const killedEgo = cancelActiveEgoFlow();
-      if (killedEgo) {
+      const killedVids = cancelActiveEgoVids();
+      if (killedEgo || killedVids) {
         session.flow.busy = false;
         session.flow.status = 'cancelled';
         session.flow.message = '사용자가 AI 영상 생성을 중지했습니다.';
       } else {
-        session.flow.message = 'Flow 자동 실행 중지를 요청했습니다…';
+        session.flow.message = '자동 실행 중지를 요청했습니다…';
       }
       addLog('사용자가 Flow 자동 실행 중지를 요청했습니다.');
       saveSessionState();
@@ -1411,6 +1450,235 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/flow/inspect') {
       const info = await inspectRemoteFlowPage({studioRoot: root, profileDir: flowProfileDir});
       return sendJson(res, 200, info);
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/vids/generate-8s') {
+      if (session.flow.busy || session.render.busy) {
+        return sendJson(res, 409, {error: '이미 다른 영상 생성 또는 합성이 진행 중입니다.'});
+      }
+      const body = await readJsonBody(req).catch(() => ({}));
+      const allImageAssets = session.assets.filter(a => a.mediaType === 'image' && fs.existsSync(a.filePath));
+      const enabledImageAssets = allImageAssets.filter(a => a.enabled !== false);
+      if (!allImageAssets.length) {
+        throw new Error('먼저 품번을 불러오거나 대표 모델 사진을 추가해 주세요.');
+      }
+      const heroId = body.heroAssetId || session.flow.heroAssetId;
+      const hero1 = allImageAssets.find(a => a.id === heroId) || enabledImageAssets[0] || allImageAssets[0];
+      if (await isFlatlayProductOnlyImage(hero1.filePath)) {
+        throw new Error('선택한 [★ 시작] 사진이 모델 없는 단품 컷입니다. 실제 모델 착장 사진을 [★ 시작]으로 지정해 주세요.');
+      }
+
+      const durSec = Math.max(4, Math.min(12, Math.round(Number(body.durationSec ?? 8))));
+      const autoChain = body.autoChainRender !== undefined ? Boolean(body.autoChainRender) : Boolean(session.flow.autoChainRender);
+      const upscale1080p = Boolean(body.upscale1080p);
+      session.flow.autoChainRender = autoChain;
+      session.flow.busy = true;
+      session.flow.status = 'running';
+      session.flow.step = 1;
+      session.flow.progress = 8;
+      const vidsWorkDir = path.join(session.dir, `vids-${durSec}s-${Date.now()}`);
+      const liveSnapPath = path.join(vidsWorkDir, 'live-vids.png');
+      session.flow.liveSnapPath = liveSnapPath;
+      session.flow.message = `Google Vids ${durSec}초 스타일 영상 (에고라이트) 시작…`;
+      addLog(session.flow.message);
+
+      const resolvedCat = (session.flow.garmentCategory && GARMENT_CATEGORIES[session.flow.garmentCategory])
+        ? session.flow.garmentCategory
+        : classifyGarmentCategory({...session.product, ...session.facts});
+      const pickedVidsPreset = resolveVidsMotionPreset({
+        garmentCategory: resolvedCat,
+        requestedPreset: body.vidsMotionPreset || session.options.vidsMotionPreset || 'auto-random',
+        lastRandomPreset: session.options.lastRandomVidsPreset || '',
+      });
+      if (pickedVidsPreset.isAuto) {
+        session.options.lastRandomVidsPreset = pickedVidsPreset.id;
+      }
+      addLog(`🎬 Google Vids 8초 구도 선택: [${pickedVidsPreset.label}] (${resolvedCat})`);
+      const promptEn = buildVids8sStylePrompt({
+        product: session.product || {},
+        facts: session.facts || {},
+        garmentCategory: resolvedCat,
+        motionPresetId: pickedVidsPreset.id,
+        customDirection: session.flow.customDirection || '',
+      });
+
+      // 🎨 타 컬러 자동 확보: 대표 1컬러만 선택된 상태여도 나머지 공식 컬러(최대 8종)를 자동 확보해
+      //    후반 단독 컷 + 4·6·8·9분할 멀티컬러 쇼케이스에 다양한 컬러가 골고루 등장하도록 구성!
+      const ensureMultiColorAssets = async (heroRef) => {
+        const groups = Array.isArray(session.officialColorGroups) ? session.officialColorGroups : [];
+        let splitPool = Array.isArray(session.splitColorAssets)
+          ? session.splitColorAssets.filter(a => a?.filePath && fs.existsSync(a.filePath))
+          : [];
+        if (groups.length >= 2 && splitPool.length < Math.min(groups.length, 4)) {
+          const curGroup = groups.find(g => g.colorTag === (heroRef?.colorTag || session.selectedColorTag)) || groups[0];
+          if (curGroup) {
+            try {
+              const dl = await downloadOfficialColorGroupAssets(curGroup, groups, session.sourcesDir);
+              if (dl?.splitColorAssets?.length) {
+                session.splitColorAssets = dl.splitColorAssets;
+                splitPool = dl.splitColorAssets.filter(a => a?.filePath && fs.existsSync(a.filePath));
+                addLog(`🎨 전 컬러 다양성 확보: 공식몰 ${splitPool.length}가지 컬러 착용 컷 자동 준비 완료`);
+              }
+            } catch {}
+          }
+        }
+        const heroTag = String(heroRef?.colorTag || session.selectedColorTag || '').trim();
+        const otherColors = splitPool
+          .filter(a => a.kind === 'split-color' && (!heroTag || String(a.colorTag || '') !== heroTag))
+          .map((a, idx) => ({
+            ...a,
+            id: `vids-other-color-${a.colorTag || idx + 1}`,
+            kind: 'official',
+            mediaType: 'image',
+            enabled: true,
+            durationSec: 2.6,
+          }));
+        return {splitPool, otherColors};
+      };
+
+      const {splitPool: vidsSplitPool, otherColors: vidsOtherColors} = await ensureMultiColorAssets(hero1);
+
+      // 후반 사진 구성: 매장 실물 최우선 + 초반 8초와 다른 컬러 착용 컷 2~3장 (초반과 같은 컬러 중복 방지!)
+      const buildVidsPhotoLineup = (allSessionAssets) => {
+        const mannequins = allSessionAssets.filter(a => a.enabled !== false && a.kind === 'mannequin' && a.mediaType === 'image' && a.filePath && fs.existsSync(a.filePath));
+        if (vidsOtherColors.length > 0) {
+          const maxOther = mannequins.length > 0 ? 2 : 3;
+          return [...mannequins, ...vidsOtherColors.slice(0, maxOther)];
+        }
+        return allSessionAssets.filter(a => a.enabled !== false && a.mediaType === 'image' && a.id !== hero1.id && a.filePath && fs.existsSync(a.filePath));
+      };
+
+      // ⚡ 병렬 사전 제작: Google Vids가 클라우드에서 8초 영상을 만드는 35~45초 동안
+      //    내 PC에서 쇼호스트 음성 + 후반 타 컬러/매장 사진 컷 전체 + 멀티 분할 + 30fps 엔딩 + BGM을 미리 100% 완료!
+      const preBgmChoice = await resolveBgmForRender();
+      const vidsPrebakeDir = path.join(session.dir, `vids-prebake-${Date.now()}`);
+      const pubSettingsForVids = loadPublishSettingsSync(dataDir);
+      const factsForVids = {
+        ...session.facts,
+        storeUrl: session.facts.productUrl || pubSettingsForVids.storeUrl,
+        storeName: pubSettingsForVids.storeName,
+      };
+      const prebakePhotoLineup = buildVidsPhotoLineup(session.assets);
+      const vidsPrebakePromise = autoChain
+        ? prebakeVidsHybridAssets({
+          assets: prebakePhotoLineup,
+          splitColorAssets: vidsSplitPool,
+          facts: factsForVids,
+          options: {
+            ...session.options,
+            targetDurationSec: 25.0,
+            dynamicPhotoCinema: true,
+            builtinBgm: preBgmChoice.builtinBgm,
+          },
+          bgmPath: preBgmChoice.bgmPath,
+          prebakeDir: vidsPrebakeDir,
+          logoPath,
+          vidsDurationSec: durSec,
+          onProgress: (msg) => addLog(msg),
+        }).catch(() => null)
+        : Promise.resolve(null);
+
+      runVids8sEgoFlow({
+        heroImagePath: hero1.filePath,
+        promptEn,
+        workDir: vidsWorkDir,
+        durationSec: durSec,
+        garmentCategory: resolvedCat,
+        upscale1080p,
+        liveSnapPath,
+        onProgress: (msg, pct) => {
+          session.flow.message = msg;
+          session.flow.progress = Math.max(8, Math.min(95, Number(pct || 50)));
+          if (pct < 25) session.flow.step = 2;
+          else if (pct < 45) session.flow.step = 3;
+          else if (pct < 85) session.flow.step = 4;
+          else session.flow.step = 5;
+          addLog(msg);
+        },
+      }).then(async (vidsRes) => {
+        const probe = await probeMedia(vidsRes.mp4Path).catch(() => ({duration: durSec, width: 720, height: 1280}));
+        // 기존 Vids/Flow 영상 교체하고 초반 8초 Vids 영상을 맨 앞에 배치
+        session.assets = session.assets.filter(a => a.kind !== 'vids' && a.kind !== 'flow');
+        const vidsAsset = {
+          id: `vids-${Date.now()}`,
+          kind: 'vids',
+          mediaType: 'video',
+          label: `Google Vids ${Math.round(probe.duration || durSec)}초 스타일 무빙`,
+          originalName: path.basename(vidsRes.mp4Path),
+          filePath: vidsRes.mp4Path,
+          enabled: true,
+          sourceDurationSec: probe.duration || durSec,
+          durationSec: probe.duration || durSec,
+          preferredSpeed: 1.0,
+          width: probe.width || 720,
+          height: probe.height || 1280,
+          createdAt: Date.now(),
+        };
+        session.assets.unshift(vidsAsset);
+        session.flow.busy = false;
+        session.flow.status = 'done';
+        session.flow.step = 6;
+        session.flow.progress = 100;
+        session.flow.message = `Google Vids ${Math.round(probe.duration || durSec)}초 영상 완성!`;
+        addLog(`Google Vids ${Number(probe.duration || durSec).toFixed(1)}초 스타일 영상 저장 완료 (${(vidsRes.sizeBytes / (1024 * 1024)).toFixed(1)}MB)`);
+        saveSessionState();
+
+        if (autoChain) {
+          session.render = {busy: true, progress: 22, stage: '⚡ 병렬 사전 제작 완료분으로 25초 숏츠 초고속 합치기 중…', error: '', lastOutput: session.render.lastOutput};
+          const renderWorkDir = path.join(session.dir, `render-vids25s-${Date.now()}`);
+          const prebakedVids = await vidsPrebakePromise;
+          const photoLineup = buildVidsPhotoLineup(session.assets);
+          const activeAssets = [vidsAsset, ...photoLineup];
+          renderShortsVideo({
+            assets: activeAssets,
+            facts: factsForVids,
+            options: {
+              ...session.options,
+              targetDurationSec: 25.0,
+              dynamicPhotoCinema: true,
+              builtinBgm: preBgmChoice.builtinBgm,
+              splitColorAssets: vidsSplitPool,
+            },
+            bgmPath: preBgmChoice.bgmPath,
+            workDir: renderWorkDir,
+            outputsDir,
+            logoPath,
+            prebaked: prebakedVids || session.fastTrackCache || null,
+            cacheDir: vidsPrebakeDir,
+            onProgress: (stage, progress) => {
+              session.render.stage = stage;
+              session.render.progress = progress;
+              addLog(stage);
+            },
+          }).then((result) => {
+            if (result.fastTrackCache) session.fastTrackCache = result.fastTrackCache;
+            if (result.motionStyleId && REGULAR_MOTION_STYLE_IDS.includes(result.motionStyleId)) {
+              session.options.lastRandomMotionStyle = result.motionStyleId;
+            }
+            if (result.bbcPaletteId && REGULAR_BBC_PALETTE_IDS.includes(result.bbcPaletteId)) {
+              session.options.lastRandomBbcPalette = result.bbcPaletteId;
+            }
+            if (Array.isArray(result.usedSfxIds) && result.usedSfxIds.length) {
+              session.options.lastUsedSfxIds = result.usedSfxIds;
+            }
+            session.render = {busy: false, progress: 100, stage: '제작 완료', error: '', lastOutput: result};
+            addLog(`하이브리드 숏츠 완성: ${result.filename} (${result.durationSec}초 · 모션: ${result.motionStyleLabel || ''} · ${(result.sizeBytes / (1024 * 1024)).toFixed(1)}MB)`);
+            saveSessionState();
+            void syncCompletedOutput(result);
+          }).catch((rErr) => {
+            session.render = {busy: false, progress: 0, stage: '제작 오류', error: rErr.message || '최종 합성 실패', lastOutput: session.render.lastOutput};
+            addLog(`최종 합성 오류: ${rErr.message}`);
+          });
+        }
+      }).catch((err) => {
+        session.flow.busy = false;
+        session.flow.status = 'error';
+        session.flow.message = err.message || 'Google Vids 8초 생성 실패';
+        addLog(`Google Vids 오류: ${session.flow.message}`);
+        saveSessionState();
+      });
+
+      return sendJson(res, 202, await buildClientState());
     }
 
     if (req.method === 'POST' && url.pathname === '/api/flow/one-take-12s') {
@@ -1910,11 +2178,42 @@ const server = http.createServer(async (req, res) => {
       if (body.facts) session.facts = {...session.facts, ...body.facts};
 
       const photosOnly = Boolean(body.photosOnly);
-      const activeAssets = session.assets.filter(a => a.enabled !== false && (!photosOnly || a.mediaType === 'image'));
+      let activeAssets = session.assets.filter(a => a.enabled !== false && (!photosOnly || a.mediaType === 'image'));
       if (!activeAssets.length) {
         throw new Error(photosOnly
           ? '사진만으로 제작할 이미지가 없습니다. 품번을 불러오거나 사진을 추가해 주세요.'
           : '영상에 넣을 사진 또는 동영상을 1개 이상 먼저 추가해 주세요.');
+      }
+
+      // 0원 재합성/사진모드에서도 대표 1컬러만 들어있고 공식몰에 타 컬러가 있으면 자동 보강해 다양한 컬러 + 멀티 분할 쇼케이스 적용!
+      const officialGroups = Array.isArray(session.officialColorGroups) ? session.officialColorGroups : [];
+      let renderSplitPool = Array.isArray(session.splitColorAssets)
+        ? session.splitColorAssets.filter(a => a?.filePath && fs.existsSync(a.filePath))
+        : [];
+      if (officialGroups.length >= 2 && renderSplitPool.length < Math.min(officialGroups.length, 4)) {
+        const curG = officialGroups.find(g => g.colorTag === session.selectedColorTag) || officialGroups[0];
+        if (curG) {
+          try {
+            const dl = await downloadOfficialColorGroupAssets(curG, officialGroups, session.sourcesDir);
+            if (dl?.splitColorAssets?.length) {
+              session.splitColorAssets = dl.splitColorAssets;
+              renderSplitPool = dl.splitColorAssets.filter(a => a?.filePath && fs.existsSync(a.filePath));
+              addLog(`🎨 전 컬러 자동 확보: ${renderSplitPool.length}가지 컬러 멀티 분할 준비 완료`);
+            }
+          } catch {}
+        }
+      }
+      const hasVidsInActive = activeAssets.some(a => a.kind === 'vids');
+      if (hasVidsInActive && renderSplitPool.length >= 2 && session.selectedColorTag) {
+        const vidsOnly = activeAssets.filter(a => a.mediaType === 'video');
+        const mannequinsOnly = activeAssets.filter(a => a.kind === 'mannequin' && a.mediaType === 'image');
+        const otherColorCuts = renderSplitPool
+          .filter(a => a.kind === 'split-color' && String(a.colorTag || '') !== String(session.selectedColorTag))
+          .slice(0, mannequinsOnly.length > 0 ? 2 : 3)
+          .map((a, idx) => ({...a, id: `render-other-${a.colorTag || idx + 1}`, kind: 'official', mediaType: 'image', enabled: true, durationSec: 2.6}));
+        if (otherColorCuts.length) {
+          activeAssets = [...vidsOnly, ...mannequinsOnly, ...otherColorCuts];
+        }
       }
 
       session.render = {busy: true, progress: 5, stage: '영상 제작 준비 중…', error: '', lastOutput: session.render.lastOutput};
@@ -1926,7 +2225,13 @@ const server = http.createServer(async (req, res) => {
       renderShortsVideo({
         assets: activeAssets,
         facts: {...session.facts, storeUrl: session.facts.productUrl || loadPublishSettingsSync(dataDir).storeUrl, storeName: loadPublishSettingsSync(dataDir).storeName},
-        options: {...session.options, builtinBgm: bgmChoice.builtinBgm, splitColorAssets: session.splitColorAssets || []},
+        options: {
+          ...session.options,
+          photosOnly,
+          dynamicPhotoCinema: body.dynamicPhotoCinema !== undefined ? Boolean(body.dynamicPhotoCinema) : (session.options.dynamicPhotoCinema !== false),
+          builtinBgm: bgmChoice.builtinBgm,
+          splitColorAssets: renderSplitPool,
+        },
         bgmPath: bgmChoice.bgmPath,
         workDir: renderWorkDir,
         outputsDir,
@@ -1940,6 +2245,15 @@ const server = http.createServer(async (req, res) => {
         },
       }).then((result) => {
         if (result.fastTrackCache) session.fastTrackCache = result.fastTrackCache;
+        if (result.motionStyleId && REGULAR_MOTION_STYLE_IDS.includes(result.motionStyleId)) {
+          session.options.lastRandomMotionStyle = result.motionStyleId;
+        }
+        if (result.bbcPaletteId && REGULAR_BBC_PALETTE_IDS.includes(result.bbcPaletteId)) {
+          session.options.lastRandomBbcPalette = result.bbcPaletteId;
+        }
+        if (Array.isArray(result.usedSfxIds) && result.usedSfxIds.length) {
+          session.options.lastUsedSfxIds = result.usedSfxIds;
+        }
         session.render = {
           busy: false,
           progress: 100,
@@ -1947,7 +2261,7 @@ const server = http.createServer(async (req, res) => {
           error: '',
           lastOutput: result,
         };
-        addLog(`완성 파일 저장됨: ${result.filename} (${result.durationSec}초 · ${(result.sizeBytes / (1024 * 1024)).toFixed(1)}MB${result.cacheHits ? ` · ⚡ 패스트트랙 ${result.cacheHits}컷 재사용` : ''})`);
+        addLog(`완성 파일 저장됨: ${result.filename} (${result.durationSec}초 · 모션: ${result.motionStyleLabel || ''} · ${(result.sizeBytes / (1024 * 1024)).toFixed(1)}MB${result.cacheHits ? ` · ⚡ 패스트트랙 ${result.cacheHits}컷 재사용` : ''})`);
         saveSessionState();
         void syncCompletedOutput(result);
       }).catch((err) => {
@@ -1962,6 +2276,51 @@ const server = http.createServer(async (req, res) => {
       });
 
       return sendJson(res, 202, await buildClientState());
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/showhost/regenerate-script') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      if (body.facts) session.facts = {...session.facts, ...body.facts};
+      if (body.includeSevenDayShipping !== undefined) {
+        session.options.includeSevenDayShipping = Boolean(body.includeSevenDayShipping);
+      }
+      const built = await generateShowhostScriptWithGemini(session.facts, {
+        includeSevenDayShipping: session.options.includeSevenDayShipping !== false,
+        hasMannequinPhotos: session.assets.some(a => a.enabled !== false && a.kind === 'mannequin'),
+        storeName: loadPublishSettingsSync(dataDir).storeName || '동탄롯데 지오다노',
+      });
+      session.options.showhostScript = built.fullText;
+      saveSessionState();
+      return sendJson(res, 200, {script: built.fullText, lines: built.lines, source: built.source, state: await buildClientState()});
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/showhost/preview') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const voice = String(body.voice || session.options.showhostVoice || DEFAULT_SHOWHOST_VOICE);
+      const speed = normalizeShowhostSpeed(body.speed ?? session.options.showhostSpeed ?? DEFAULT_SHOWHOST_SPEED);
+      const scriptText = String(body.script ?? session.options.showhostScript ?? '').trim() || buildShowhostScript(session.facts).fullText;
+      session.options.showhostVoice = voice;
+      session.options.showhostSpeed = speed;
+      session.options.showhostScript = scriptText;
+      saveSessionState();
+
+      const previewDir = path.join(session.dir, 'showhost-preview');
+      await mkdir(previewDir, {recursive: true});
+      const outWavPath = path.join(previewDir, `preview-${voice}-${Date.now()}.wav`);
+      const ttsRes = await synthesizeShowhostAudio({
+        scriptText,
+        voice,
+        speed,
+        outWavPath,
+        workDir: previewDir,
+      });
+      addLog(`🎙 쇼호스트 미리듣기 생성 완료 (${ttsRes.voiceName || voice} · ${speed}x · ${ttsRes.durationSec}초)`);
+      return sendJson(res, 200, {
+        audioUrl: toMediaUrl(ttsRes.wavPath),
+        durationSec: ttsRes.durationSec,
+        voice: ttsRes.voice,
+        speed: ttsRes.speed,
+      });
     }
 
     if (req.method === 'GET' && url.pathname === '/api/bgm/preview') {

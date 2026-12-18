@@ -176,7 +176,7 @@ test('팩트 기반 3초 후킹 멘트 10종 생성 및 첫 3초 오프닝 자�
   });
   assert.equal(hooks.length, 10);
   assert.ok(hooks[0].text.includes('기모'));
-  assert.ok(hooks.some(h => h.text.includes('25가지')));
+  assert.ok(hooks.some(h => h.text.includes('스물다섯 가지')));
   assert.ok(hooks.every(h => !/최저가|역대급|품절대란/.test(h.text)));
 
   // 후킹 멘트 적용 시 첫 0~3초 메인 자막이 후킹 멘트로 들어가고 기존 소구점 1번도 누락 없이 이어져야 함
