@@ -43,12 +43,23 @@ def decode_audio_16k(wav_path: str):
     return np.frombuffer(pcm, dtype=np.float32)
 
 
-def align_cues(wav_path: str, cues: list, model_name: str = "small", audio_delay: float = 0.16, max_end: float = 999.0):
+_MODEL_CACHE = {}
+
+
+def get_whisper_model(model_name: str):
     from faster_whisper import WhisperModel
 
+    m = _MODEL_CACHE.get(model_name)
+    if m is None:
+        m = WhisperModel(model_name, device="cpu", compute_type="int8")
+        _MODEL_CACHE[model_name] = m
+    return m
+
+
+def align_cues(wav_path: str, cues: list, model_name: str = "small", audio_delay: float = 0.16, max_end: float = 999.0):
     t0 = time.time()
     audio_np = decode_audio_16k(wav_path)
-    model = WhisperModel(model_name, device="cpu", compute_type="int8")
+    model = get_whisper_model(model_name)
     segments, _ = model.transcribe(
         audio_np,
         language="ko",
@@ -148,15 +159,53 @@ def align_cues(wav_path: str, cues: list, model_name: str = "small", audio_delay
     }
 
 
+def run_daemon(default_model: str = "small"):
+    # 상주 워커 모드: stdin으로 JSON 1줄 요청을 받아 모델 재로딩 없이 1~2초 만에 정렬 결과 반환
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
+    sys.stdin.reconfigure(encoding="utf-8")
+    get_whisper_model(default_model)
+    print(json.dumps({"ready": True, "model": default_model}, ensure_ascii=False), flush=True)
+    for raw_line in sys.stdin:
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+            if req.get("cmd") == "quit":
+                break
+            wav_path = req["wav"]
+            cues_path = req["cues"]
+            out_path = req["out"]
+            m_name = req.get("model") or default_model
+            delay = float(req.get("delay", 0.16))
+            max_end = float(req.get("maxEnd", 999.0))
+            with open(cues_path, "r", encoding="utf-8-sig") as f:
+                cues = json.load(f)
+            aligned, stats = align_cues(wav_path, cues, m_name, delay, max_end)
+            with open(out_path, "w", encoding="utf-8") as f:
+                json.dump({"cues": aligned, "stats": stats}, f, ensure_ascii=False, indent=2)
+            print(json.dumps({"ok": True, "stats": stats}, ensure_ascii=False), flush=True)
+        except Exception as e:
+            print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False), flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--wav", required=True)
-    ap.add_argument("--cues", required=True)
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--daemon", action="store_true")
+    ap.add_argument("--wav", required=False)
+    ap.add_argument("--cues", required=False)
+    ap.add_argument("--out", required=False)
     ap.add_argument("--model", default="small")
     ap.add_argument("--delay", type=float, default=0.16)
     ap.add_argument("--max-end", type=float, default=999.0)
     args = ap.parse_args()
+
+    if args.daemon:
+        run_daemon(args.model)
+        return
+
+    if not args.wav or not args.cues or not args.out:
+        raise ValueError("--wav, --cues, --out 인자가 필요합니다.")
 
     with open(args.cues, "r", encoding="utf-8-sig") as f:
         cues = json.load(f)

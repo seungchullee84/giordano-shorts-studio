@@ -981,6 +981,11 @@ function renderProgressAndOutputs() {
   $('renderPercentText').textContent = `${pctValue}%`;
   $('renderProgressFill').style.width = `${pctValue}%`;
   $('renderBtn').disabled = Boolean(render.busy || flow?.busy);
+  if ($('fastRecomposeBtn')) {
+    const hasExistingVideo = Boolean(render.lastOutput?.filename || (appState.assets || []).some(a => a.kind === 'vids' || a.mediaType === 'video'));
+    $('fastRecomposeBtn').hidden = !hasExistingVideo;
+    $('fastRecomposeBtn').disabled = Boolean(render.busy || flow?.busy);
+  }
   if ($('renderPhotosOnlyBtn')) $('renderPhotosOnlyBtn').disabled = Boolean(render.busy || flow?.busy);
 
   // 실시간 진행 모니터 (작업 중 자동 표시)
@@ -1589,7 +1594,7 @@ $('removeBgmBtn')?.addEventListener('click', async () => {
   renderAll();
 });
 
-async function triggerRender(photosOnly = false) {
+async function triggerRender(photosOnly = false, extraOptions = {}) {
   showLiveBanner('running', photosOnly ? '사진만으로 숏츠 제작을 시작합니다…' : '최종 숏츠 제작을 시작합니다…', '준비 중');
   try {
     const curFacts = appState?.facts || {};
@@ -1638,7 +1643,7 @@ async function triggerRender(photosOnly = false) {
         },
       }),
     });
-    appState = await api('/api/render', {method: 'POST', body: JSON.stringify({photosOnly, dynamicPhotoCinema: true})});
+    appState = await api('/api/render', {method: 'POST', body: JSON.stringify({photosOnly, dynamicPhotoCinema: true, ...extraOptions})});
     renderAll();
     refreshState();
   } catch (err) {
@@ -1650,6 +1655,7 @@ async function triggerRender(photosOnly = false) {
 
 $('renderBtn').addEventListener('click', () => triggerRender(false));
 $('renderPhotosOnlyBtn')?.addEventListener('click', () => triggerRender(true));
+$('fastRecomposeBtn')?.addEventListener('click', () => triggerRender(false, {fastRecompose: true}));
 
 function updateShowhostLengthHint() {
   const el = $('showhostLengthHint');

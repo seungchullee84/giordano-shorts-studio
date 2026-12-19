@@ -175,6 +175,7 @@ test('20초 하이브리드 타임라인: 초반 8초 Vids(1.0x) + 후반 착장
 });
 
 import {
+  hasLegacyScriptDefect,
   purifyShoppingTerms,
   SEVEN_DAY_SHIPPING_CTA,
   validateScriptAgainstFacts,
@@ -196,6 +197,29 @@ test('어휘 순화 규칙: 터틀넥·밴딩·스판·실루엣·레이어드�
   assert.match(out, /레이어드/);
   assert.match(out, /골지 원단/);
   assert.match(out, /촉감/);
+  assert.equal(purifyShoppingTerms('안감 기모에 허리 스트링까지.'), '안감 기모에 허리 끈까지.');
+  assert.doesNotMatch(purifyShoppingTerms('허리 스트링 디테일과 허리 스트링'), /허리\s+허리/);
+});
+
+test('116955 장문 개조식 소구점에서도 중복·비문(허리 허리, 따뜻하고까지) 없이 간결한 대본이 생성된다', () => {
+  const res = buildShowhostScript({
+    headline: '기모 테리 스트레이트 트레이닝 팬츠',
+    hookText: '추운 날 편한 트레이닝 팬츠 찾고 있다면? 안감 기모에 허리 스트링까지.',
+    price: '34,800원',
+    priceDisplayMode: 'consumer',
+    sellingPoints: [
+      '스트레이트 핏 다리 라인을 따라 일자로 자연스럽게 떨어지는 스트레이트 핏',
+      '허리 밴드와 스트링 디테일 체형에 맞게 사이즈 조절 가능, 장시간 착용에도 편안한 착용감',
+      '부담 없이 가볍게 착용 가능 원단 안쪽에 기모 가공을 더해 부드러운 촉감과 따뜻하고 포근한 착용감',
+    ],
+    colors: [{name: '블랙'}, {name: '다크그레이'}, {name: '미드헤더그레이'}, {name: '라이트헤더그레이'}],
+  });
+  assert.doesNotMatch(res.fullText, /허리\s+허리/);
+  assert.doesNotMatch(res.fullText, /따뜻하고까지|하고까지|더해까지|자연스럽게로/);
+  assert.ok(res.fullText.length <= 230, `로컬 대본이 너무 깁니다: ${res.fullText.length}자`);
+  assert.equal(hasLegacyScriptDefect('안감 기모에 허리 허리 끈까지.'), true);
+  assert.equal(hasLegacyScriptDefect('부드러운 촉감과 따뜻하고까지 챙겼어요.'), true);
+  assert.equal(hasLegacyScriptDefect(res.fullText), false);
 });
 
 test('주 7일 배송 변주 3 CTA 및 사후 팩트 가드가 정상 동작한다', () => {
