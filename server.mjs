@@ -236,7 +236,10 @@ function loadPersistedSession() {
       logs: Array.isArray(saved.logs) ? saved.logs.slice(0, 60) : [],
     };
     merged.flow.busy = false;
-    merged.fastTrackCache = null;
+    const savedCache = saved.render?.lastOutput?.fastTrackCache;
+    merged.fastTrackCache = (savedCache && typeof savedCache === 'object' && savedCache.dir && fs.existsSync(savedCache.dir))
+      ? savedCache
+      : null;
     merged.publishRemote = {
       ...base.publishRemote,
       ...(saved.publishRemote || {}),
@@ -606,11 +609,14 @@ async function syncCompletedOutput(outResult, {forceDesktop = false, forceDrive 
   saveSessionState();
 }
 
-async function resolveBgmForRender() {
+async function resolveBgmForRender({preserveBgmId = ''} = {}) {
   if (session.bgm?.filePath && fs.existsSync(session.bgm.filePath)) {
     return {bgmPath: session.bgm.filePath, builtinBgm: session.options?.builtinBgm || 'auto-random', pickedLabel: session.bgm.originalName};
   }
   let sel = String(session.options?.builtinBgm || 'auto-random').trim();
+  if ((!sel || sel === 'auto-random') && preserveBgmId) {
+    sel = String(preserveBgmId).trim();
+  }
   if (!sel || sel === 'auto-random') {
     const customs = await listCustomBgmTracks(dataDir).catch(() => []);
     const pickedId = pickSmartRandomBgm({
@@ -692,10 +698,13 @@ async function runBatchQueueWorker(activePort) {
       addLog(`📋 연속 제작 [${i + 1}/${batchQueue.items.length}] ${item.style} 시작`);
 
       try {
+        session.render.error = '';
+        session.flow.status = 'idle';
+        session.flow.message = '';
         const loadRes = await fetch(`${baseUrl}/api/load-product`, {
           method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({query: item.style}),
+          headers: {'Content-Type': 'application/json', 'x-batch-worker': '1'},
+          body: JSON.stringify({input: item.style}),
         });
         const loadJson = await loadRes.json().catch(() => ({}));
         if (!loadRes.ok) {
@@ -712,7 +721,7 @@ async function runBatchQueueWorker(activePort) {
 
         const genRes = await fetch(genUrl, {
           method: 'POST',
-          headers: {'Content-Type': 'application/json'},
+          headers: {'Content-Type': 'application/json', 'x-batch-worker': '1'},
           body: JSON.stringify(genBody),
         });
         const genJson = await genRes.json().catch(() => ({}));
@@ -979,14 +988,20 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'POST' && url.pathname === '/api/load-product') {
+      const isBatchWorker = req.headers['x-batch-worker'] === '1';
+      if ((batchQueue.busy && !isBatchWorker) || session.render.busy || session.flow.busy) {
+        return sendJson(res, 409, {error: '영상 제작 또는 연속 예약이 진행 중입니다. 완료 후 품번을 변경해 주세요.'});
+      }
       const body = await readJsonBody(req);
-      addLog(`품번/주소 조회 시작: ${body.input}`);
-      const loaded = await loadProductByInput(body.input, session.sourcesDir);
+      const rawInput = body.input ?? body.query ?? '';
+      addLog(`품번/주소 조회 시작: ${rawInput}`);
+      const loaded = await loadProductByInput(rawInput, session.sourcesDir);
 
       // 다른 품번을 새로 불러오면 이전 품번 에셋을 100% 비우고, 같은 품번 재조회 시에만 직접 업로드 파일 유지
       const prevStyle = String(session.facts?.style || '').trim();
       const nextStyle = String(loaded.product?.style || '').trim();
       const isSameStyle = Boolean(prevStyle && nextStyle && prevStyle === nextStyle);
+      if (!isSameStyle) session.fastTrackCache = null;
       const manualAssets = isSameStyle
         ? session.assets.filter(
           a => a.kind !== 'official' && a.kind !== 'flow' && a.kind !== 'split-color'
@@ -1592,8 +1607,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'POST' && url.pathname === '/api/vids/generate-8s') {
-      if (session.flow.busy || session.render.busy) {
-        return sendJson(res, 409, {error: '이미 다른 영상 생성 또는 합성이 진행 중입니다.'});
+      const isBatchWorker = req.headers['x-batch-worker'] === '1';
+      if ((batchQueue.busy && !isBatchWorker) || session.flow.busy || session.render.busy) {
+        return sendJson(res, 409, {error: '이미 다른 영상 생성 또는 연속 예약 작업이 진행 중입니다.'});
       }
       const body = await readJsonBody(req).catch(() => ({}));
       const allImageAssets = session.assets.filter(a => a.mediaType === 'image' && fs.existsSync(a.filePath));
@@ -1821,8 +1837,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'POST' && url.pathname === '/api/flow/one-take-12s') {
-      if (session.flow.busy) {
-        return sendJson(res, 409, {error: '이미 Google Flow 자동 실행이 진행 중입니다.'});
+      if (batchQueue.busy || session.flow.busy || session.render.busy) {
+        return sendJson(res, 409, {error: '이미 다른 영상 생성 또는 연속 예약 작업이 진행 중입니다.'});
       }
       const body = await readJsonBody(req);
       const allImageAssets = session.assets.filter(a => a.mediaType === 'image' && fs.existsSync(a.filePath));
@@ -2005,8 +2021,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'POST' && url.pathname === '/api/flow/multi-angle-auto') {
-      if (session.flow.busy) {
-        return sendJson(res, 409, {error: '이미 Google Flow 자동 실행이 진행 중입니다.'});
+      if (batchQueue.busy || session.flow.busy || session.render.busy) {
+        return sendJson(res, 409, {error: '이미 다른 영상 생성 또는 연속 예약 작업이 진행 중입니다.'});
       }
       const body = await readJsonBody(req);
       const imageAssets = session.assets.filter(a => a.enabled !== false && a.mediaType === 'image' && fs.existsSync(a.filePath));
@@ -2309,8 +2325,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'POST' && url.pathname === '/api/render') {
-      if (session.render.busy) {
-        return sendJson(res, 409, {error: '이미 영상을 제작 중입니다. 잠시만 기다려 주세요.'});
+      const isBatchWorker = req.headers['x-batch-worker'] === '1';
+      if ((batchQueue.busy && !isBatchWorker) || session.render.busy) {
+        return sendJson(res, 409, {error: '이미 영상을 제작 중이거나 연속 예약 작업이 진행 중입니다. 잠시만 기다려 주세요.'});
       }
       const body = await readJsonBody(req);
       if (body.options) session.options = {...session.options, ...body.options};
@@ -2363,10 +2380,15 @@ const server = http.createServer(async (req, res) => {
       addLog(fastRecompose ? '⚡ 기존 영상·사진 캐시를 유지하고 대본·자막만 초고속 재합성합니다.' : '15~20초 스마트스토어 9:16 숏츠 자동 제작을 시작합니다.');
 
       const renderWorkDir = path.join(session.dir, `render-${Date.now()}`);
-      const renderCacheDir = session.fastTrackCache?.dir || path.join(session.dir, `fast-track-cache`);
-      const bgmChoice = await resolveBgmForRender();
-      // 사용자가 대본을 수정했거나 초고속 재합성 모드면 이전 성우 WAV 캐시만 무효화하고 영상·사진·4분할 캐시는 100% 재사용!
-      const effectivePrebaked = session.fastTrackCache ? {...session.fastTrackCache} : null;
+      const baseFastTrackCache = session.fastTrackCache
+        || (session.render?.lastOutput?.fastTrackCache?.dir && fs.existsSync(session.render.lastOutput.fastTrackCache.dir)
+          ? session.render.lastOutput.fastTrackCache
+          : null);
+      const renderCacheDir = baseFastTrackCache?.dir || path.join(session.dir, `fast-track-cache`);
+      const preserveBgmId = fastRecompose ? (baseFastTrackCache?.builtinBgm || '') : '';
+      const bgmChoice = await resolveBgmForRender({preserveBgmId});
+      // 사용자가 대본을 수정했거나 초고속 재합성 모드면 이전 성우 WAV 캐시만 무효화하고 영상·사진·4분할·엔딩 캐시는 100% 재사용!
+      const effectivePrebaked = baseFastTrackCache ? {...baseFastTrackCache} : null;
       if (effectivePrebaked?.showhostResult) {
         const prevScriptNorm = (effectivePrebaked.showhostResult.lines || []).join('\n').trim();
         const curScriptNorm = String(session.options.showhostScript || '').trim();
@@ -2374,11 +2396,15 @@ const server = http.createServer(async (req, res) => {
           effectivePrebaked.showhostResult = null;
         }
       }
+      const effectiveMotionStyle = (fastRecompose && (!session.options.motionStyle || session.options.motionStyle === 'auto-random') && session.render?.lastOutput?.motionStyleId)
+        ? session.render.lastOutput.motionStyleId
+        : session.options.motionStyle;
       renderShortsVideo({
         assets: activeAssets,
         facts: {...session.facts, storeUrl: session.facts.productUrl || loadPublishSettingsSync(dataDir).storeUrl, storeName: loadPublishSettingsSync(dataDir).storeName},
         options: {
           ...session.options,
+          motionStyle: effectiveMotionStyle,
           photosOnly,
           dynamicPhotoCinema: body.dynamicPhotoCinema !== undefined ? Boolean(body.dynamicPhotoCinema) : (session.options.dynamicPhotoCinema !== false),
           builtinBgm: bgmChoice.builtinBgm,
@@ -2757,7 +2783,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'POST' && url.pathname === '/api/reset') {
-      if (session.render.busy) throw new Error('영상 제작 중에는 초기화할 수 없습니다.');
+      if (batchQueue.busy || session.render.busy || session.flow.busy) {
+        throw new Error('영상 제작 또는 연속 예약 작업 중에는 초기화할 수 없습니다.');
+      }
       stopFlowDownloadWatcher();
       session = createInitialSession();
       addLog('새 작업실이 열렸습니다. (이전에 완성한 영상은 outputs 폴더에 안전하게 보관됩니다.)');
@@ -2801,6 +2829,13 @@ server.listen(requestedPort, '0.0.0.0', () => {
     const child = spawn('cmd.exe', ['/c', 'start', '', openUrl], {windowsHide: true, stdio: 'ignore'});
     child.on('error', () => {});
   }
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[unhandledRejection]', reason?.stack || reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[uncaughtException]', err?.stack || err);
 });
 
 process.on('SIGINT', async () => {
