@@ -46,6 +46,7 @@ import {
   DEFAULT_SHOWHOST_VOICE,
   generateShowhostScriptWithGemini,
   getShowhostTtsStatus,
+  hasLegacyScriptDefect,
   normalizeShowhostSpeed,
   synthesizeShowhostAudio,
 } from './lib/showhost-tts.mjs';
@@ -218,7 +219,12 @@ function loadPersistedSession() {
       ...saved,
       facts: {...base.facts, ...(saved.facts || {})},
       flow: {...base.flow, ...(saved.flow || {})},
-      options: {...base.options, ...(saved.options || {})},
+      options: {
+        ...base.options,
+        ...(saved.options || {}),
+        // 구버전 비문/중복 패턴이 남은 저장 대본은 로드 시 자동 비워 새 규칙으로 생성되도록 보호
+        showhostScript: hasLegacyScriptDefect(saved.options?.showhostScript) ? '' : String(saved.options?.showhostScript || ''),
+      },
       render: {
         ...base.render,
         ...(saved.render || {}),
@@ -2178,11 +2184,15 @@ const server = http.createServer(async (req, res) => {
       if (body.facts) session.facts = {...session.facts, ...body.facts};
 
       const photosOnly = Boolean(body.photosOnly);
+      const fastRecompose = Boolean(body.fastRecompose);
       let activeAssets = session.assets.filter(a => a.enabled !== false && (!photosOnly || a.mediaType === 'image'));
       if (!activeAssets.length) {
         throw new Error(photosOnly
           ? '사진만으로 제작할 이미지가 없습니다. 품번을 불러오거나 사진을 추가해 주세요.'
           : '영상에 넣을 사진 또는 동영상을 1개 이상 먼저 추가해 주세요.');
+      }
+      if (hasLegacyScriptDefect(session.options.showhostScript)) {
+        session.options.showhostScript = '';
       }
 
       // 0원 재합성/사진모드에서도 대표 1컬러만 들어있고 공식몰에 타 컬러가 있으면 자동 보강해 다양한 컬러 + 멀티 분할 쇼케이스 적용!
@@ -2216,12 +2226,21 @@ const server = http.createServer(async (req, res) => {
         }
       }
 
-      session.render = {busy: true, progress: 5, stage: '영상 제작 준비 중…', error: '', lastOutput: session.render.lastOutput};
-      addLog('15~20초 스마트스토어 9:16 숏츠 자동 제작을 시작합니다.');
+      session.render = {busy: true, progress: 5, stage: fastRecompose ? '⚡ 대본·자막 초고속 재합성 준비 중…' : '영상 제작 준비 중…', error: '', lastOutput: session.render.lastOutput};
+      addLog(fastRecompose ? '⚡ 기존 영상·사진 캐시를 유지하고 대본·자막만 초고속 재합성합니다.' : '15~20초 스마트스토어 9:16 숏츠 자동 제작을 시작합니다.');
 
       const renderWorkDir = path.join(session.dir, `render-${Date.now()}`);
       const renderCacheDir = session.fastTrackCache?.dir || path.join(session.dir, `fast-track-cache`);
       const bgmChoice = await resolveBgmForRender();
+      // 사용자가 대본을 수정했거나 초고속 재합성 모드면 이전 성우 WAV 캐시만 무효화하고 영상·사진·4분할 캐시는 100% 재사용!
+      const effectivePrebaked = session.fastTrackCache ? {...session.fastTrackCache} : null;
+      if (effectivePrebaked?.showhostResult) {
+        const prevScriptNorm = (effectivePrebaked.showhostResult.lines || []).join('\n').trim();
+        const curScriptNorm = String(session.options.showhostScript || '').trim();
+        if (fastRecompose || (curScriptNorm && curScriptNorm !== prevScriptNorm)) {
+          effectivePrebaked.showhostResult = null;
+        }
+      }
       renderShortsVideo({
         assets: activeAssets,
         facts: {...session.facts, storeUrl: session.facts.productUrl || loadPublishSettingsSync(dataDir).storeUrl, storeName: loadPublishSettingsSync(dataDir).storeName},
@@ -2236,7 +2255,7 @@ const server = http.createServer(async (req, res) => {
         workDir: renderWorkDir,
         outputsDir,
         logoPath,
-        prebaked: session.fastTrackCache || null,
+        prebaked: effectivePrebaked,
         cacheDir: renderCacheDir,
         onProgress: (stage, progress) => {
           session.render.stage = stage;
