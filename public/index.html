@@ -364,6 +364,7 @@
         <div class="stage-header">
           <span class="stage-title" id="stageTitle">미리보기</span>
           <div class="stage-header-right">
+            <a class="stage-pill-btn" id="openCoverThumbLink" href="#" target="_blank" rel="noopener" title="자동 생성된 9:16 커버 썸네일(.jpg) 열기" hidden>커버</a>
             <button type="button" class="stage-pill-btn active" id="toggleSafeGuideBtn" title="쇼핑라이브 가림선 미리보기 (영상 파일에는 미포함)">가림선 ON</button>
             <button type="button" class="stage-pill-btn" id="expandPreviewBtn" title="크게 보기">크게</button>
           </div>
@@ -452,6 +453,32 @@
           <button type="button" class="stage-link-btn" id="openOutputsBtn">원본 폴더</button>
         </div>
       </div>
+
+      <!-- 접이식: 다중 품번 연속 자동 제작 큐 (3~5개 예약 생산) -->
+      <details class="accordion-card" id="batchQueueCard">
+        <summary class="accordion-summary">
+          <span>📋 다중 품번 연속 자동 제작</span>
+          <span class="meta-label" id="batchQueueBadge">대기</span>
+        </summary>
+        <div class="accordion-body">
+          <div class="publish-field">
+            <label for="batchStylesInput">예약할 6자리 품번 (쉼표 또는 줄바꿈, 최대 10개)</label>
+            <textarea id="batchStylesInput" rows="3" placeholder="예: 116955, 115915, 026952"></textarea>
+          </div>
+          <div class="publish-field">
+            <label for="batchModeSelect">제작 방식</label>
+            <select id="batchModeSelect">
+              <option value="vids-8s" selected>Google Vids 8초 → 22초 하이브리드 (추천)</option>
+              <option value="photos-only">사진만으로 역동 숏츠 (초고속)</option>
+            </select>
+          </div>
+          <div class="batch-action-row">
+            <button type="button" class="primary-btn" id="startBatchBtn">▶ 연속 제작 시작</button>
+            <button type="button" class="mini-btn danger" id="cancelBatchBtn" hidden>■ 예약 중지</button>
+          </div>
+          <ul id="batchQueueList" class="batch-queue-list"></ul>
+        </div>
+      </details>
 
       <!-- 접이식: 클립 · 쇼츠 · 릴스 배포 -->
       <details class="accordion-card" id="publishKitCard">

@@ -156,6 +156,12 @@
     - 최종 MP4 비트레이트 `4.0~4.8Mbps` 최적화로 파일 용량 60% 절감(`24.7MB → 9.9MB`), Whisper `--daemon` 상주 워커(유휴 5분 자동 종료) 도입으로 자막 정렬 고속화.
     - 우측 제작 영역에 **`⚡ 대본 · 자막만 빠르게 재합성`** 버튼(`#fastRecomposeBtn`) 추가 및 대본 변경 시 구버전 성우 WAV 캐시 자동 무효화 연동.
 
+  - **5. v2.2 실전 4대 업그레이드 완료 (`lib/runtime.mjs`, `lib/motion-graphics.mjs`, `lib/video-renderer.mjs`, `server.mjs`, `public/index.html`, `public/app.js`, `public/style.css`)**:
+    - **1순위 — Google Drive 매장 사진 폴더 연동 복구**: `findGoogleDriveRootsSync()`로 `G:\내 드라이브\상품등록기사진폴더`(D:~Z: 자동 탐색)를 1순위 연결해 `photoFolderLinked: true` 복원(읽기 전용 준수).
+    - **2순위 — 9:16 고클릭 커버 썸네일(`.jpg`) 자동 동시 생성**: `renderShortsCoverThumbnailJpg()`로 완성 `.mp4`와 나란히 `<파일명>_커버.jpg`를 `outputs/`·바탕화면·Google Drive에 동시 저장 및 미리보기 상단 `커버` 버튼 연결.
+    - **3순위 — 다중 품번 연속 자동 제작 큐**: `POST /api/batch/start`·`/api/batch/cancel` 및 우측 `📋 다중 품번 연속 자동 제작` 아코디언 패널(최대 10개, Vids 8초 하이브리드 / 사진 전용 선택, 품번별 진행·오류 격리·중지 지원).
+    - **4순위 — 엔딩 카드 4초 살아있는 모션 & 공식 팩트 미니 칩**: `ENDING_INTRO_FRAMES` 54프레임(1.8초) 배경 호흡 줌인(`1.00→1.042`) + `주 7일 배송` 골드 배지 광택 스윕(`.ship-shimmer`) + 확인된 팩트 미니 칩(`네 가지 컬러 · 면 60% · 동탄롯데 정품 출고`) 추가.
+
 ## 3. 다음 할 일 (인수인계)
 1. **엔딩 카드 모델 배경 좌·우 여백 미세 톤 보정 여부 결정**:
    - `116956` 기준 모델 전신 3:4 사진(`740×945`)을 중앙 윈도우(`1080×1046`)에 `contain` 배치할 때, 사진 좌·우 끝 약 `100px` 확장 영역과 사진 안쪽 스튜디오 그라데이션 사이에 옅은 회색 경계선이 남는 경우 처리(배경 밝기 미세 보정 또는 딥 블랙 프레임 전환) 선택.

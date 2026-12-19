@@ -961,8 +961,8 @@ function renderStorageAndSync() {
 }
 
 function renderProgressAndOutputs() {
-  const {render, flow, sync, outputs, logs} = appState;
-  const anyBusy = Boolean(flow?.busy || render?.busy || sync?.busy);
+  const {render, flow, sync, outputs, logs, batchQueue} = appState;
+  const anyBusy = Boolean(flow?.busy || render?.busy || sync?.busy || batchQueue?.busy);
 
   let stageLabel = render.stage || '대기 중';
   let pctValue = Number(render.progress || 0);
@@ -984,7 +984,27 @@ function renderProgressAndOutputs() {
   if ($('fastRecomposeBtn')) {
     const hasExistingVideo = Boolean(render.lastOutput?.filename || (appState.assets || []).some(a => a.kind === 'vids' || a.mediaType === 'video'));
     $('fastRecomposeBtn').hidden = !hasExistingVideo;
-    $('fastRecomposeBtn').disabled = Boolean(render.busy || flow?.busy);
+    $('fastRecomposeBtn').disabled = Boolean(render.busy || flow?.busy || batchQueue?.busy);
+  }
+  if ($('openCoverThumbLink')) {
+    const coverUrl = render.lastOutput?.coverUrl || '';
+    $('openCoverThumbLink').hidden = !coverUrl;
+    if (coverUrl) $('openCoverThumbLink').href = coverUrl;
+  }
+  if ($('batchQueueList')) {
+    const items = Array.isArray(batchQueue?.items) ? batchQueue.items : [];
+    const doneCount = items.filter(x => x.status === 'done').length;
+    if ($('batchQueueBadge')) {
+      $('batchQueueBadge').textContent = batchQueue?.busy
+        ? `진행 ${doneCount}/${items.length}`
+        : (items.length ? `${doneCount}/${items.length} 완료` : '대기');
+    }
+    if ($('startBatchBtn')) $('startBatchBtn').disabled = Boolean(batchQueue?.busy || render.busy || flow?.busy);
+    if ($('cancelBatchBtn')) $('cancelBatchBtn').hidden = !batchQueue?.busy;
+    $('batchQueueList').innerHTML = items.map(it => {
+      const icon = it.status === 'done' ? '✅' : it.status === 'running' ? '⏳' : it.status === 'error' ? '❌' : it.status === 'cancelled' ? '⏹' : '•';
+      return `<li class="batch-item batch-${it.status}"><strong>${icon} ${escapeHtml(it.style)}</strong><span>${escapeHtml(it.message || '')}</span></li>`;
+    }).join('');
   }
   if ($('renderPhotosOnlyBtn')) $('renderPhotosOnlyBtn').disabled = Boolean(render.busy || flow?.busy);
 
@@ -1247,13 +1267,13 @@ async function refreshState() {
   appState = await api('/api/state');
   checkAndSwitchCompletedPreview(appState, prevState);
   renderAll();
-  const shouldPoll = Boolean(appState.render.busy || appState.flow?.busy || appState.flow?.watchingDownloads || appState.sync?.busy || appState.publishRemote?.busy);
+  const shouldPoll = Boolean(appState.render.busy || appState.flow?.busy || appState.flow?.watchingDownloads || appState.sync?.busy || appState.publishRemote?.busy || appState.batchQueue?.busy);
   if (shouldPoll && !pollTimer) {
     pollTimer = setInterval(async () => {
       try {
         const beforePoll = appState;
         appState = await api('/api/state');
-        const keepPolling = Boolean(appState?.render?.busy || appState?.flow?.busy || appState?.flow?.watchingDownloads || appState?.sync?.busy || appState?.publishRemote?.busy);
+        const keepPolling = Boolean(appState?.render?.busy || appState?.flow?.busy || appState?.flow?.watchingDownloads || appState?.sync?.busy || appState?.publishRemote?.busy || appState?.batchQueue?.busy);
         checkAndSwitchCompletedPreview(appState, beforePoll);
         renderAll();
         if (!keepPolling) {
@@ -1656,6 +1676,30 @@ async function triggerRender(photosOnly = false, extraOptions = {}) {
 $('renderBtn').addEventListener('click', () => triggerRender(false));
 $('renderPhotosOnlyBtn')?.addEventListener('click', () => triggerRender(true));
 $('fastRecomposeBtn')?.addEventListener('click', () => triggerRender(false, {fastRecompose: true}));
+
+$('startBatchBtn')?.addEventListener('click', async () => {
+  const styles = $('batchStylesInput')?.value || '';
+  const mode = $('batchModeSelect')?.value || 'vids-8s';
+  if (!/\d{6}/.test(styles)) return showToast('예약할 6자리 품번을 1개 이상 입력해 주세요.');
+  try {
+    appState = await api('/api/batch/start', {method: 'POST', body: JSON.stringify({styles, mode})});
+    renderAll();
+    refreshState();
+    showToast('📋 다중 품번 연속 자동 제작을 시작했습니다.');
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+$('cancelBatchBtn')?.addEventListener('click', async () => {
+  try {
+    appState = await api('/api/batch/cancel', {method: 'POST'});
+    renderAll();
+    showToast('⏹ 현재 품번 완료 후 연속 제작을 중지합니다.');
+  } catch (err) {
+    showToast(err.message);
+  }
+});
 
 function updateShowhostLengthHint() {
   const el = $('showhostLengthHint');

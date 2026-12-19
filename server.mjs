@@ -508,12 +508,16 @@ async function syncCompletedOutput(outResult, {forceDesktop = false, forceDrive 
 
   let desktopSaved = false;
   let desktopPath = '';
+  const coverPath = outResult?.coverPath && fs.existsSync(outResult.coverPath) ? outResult.coverPath : '';
   if (storage.autoCopyDesktop !== false || forceDesktop) {
     try {
       const desk = await copyOutputToDesktop(mp4Path, storage);
       desktopSaved = true;
       desktopPath = desk.destPath;
-      addLog(`컴퓨터 바탕화면 [${storage.desktopFolderName}] 저장 완료: ${filename}`);
+      if (coverPath) {
+        await copyOutputToDesktop(coverPath, storage).catch(() => {});
+      }
+      addLog(`컴퓨터 바탕화면 [${storage.desktopFolderName}] 저장 완료: ${filename}${coverPath ? ' (+커버.jpg)' : ''}`);
     } catch (err) {
       addLog(`바탕화면 복사 오류(outputs 원본은 보존됨): ${err.message}`);
     }
@@ -554,6 +558,10 @@ async function syncCompletedOutput(outResult, {forceDesktop = false, forceDrive 
         addLog(msg);
       },
     });
+    if (res.ok && coverPath && res.method !== 'chrome-web') {
+      // 로컬 Google Drive 동기화 폴더일 때는 커버 썸네일(.jpg)도 0.05초 함께 복사!
+      await uploadOutputToGoogleDrive(coverPath, {settings: storage, profileDir: flowProfileDir, onStatus: () => {}}).catch(() => {});
+    }
     if (res.ok) {
       session.sync = {
         busy: false,
@@ -637,6 +645,124 @@ async function resolveEffectiveBgmPath() {
   return null;
 }
 
+const batchQueue = {
+  busy: false,
+  stopRequested: false,
+  mode: 'vids-8s',
+  currentIndex: -1,
+  items: [],
+  startedAt: 0,
+  finishedAt: 0,
+};
+
+function parseBatchStyleCodes(raw) {
+  const arr = Array.isArray(raw) ? raw : String(raw || '').split(/[\s,;|\r\n]+/);
+  const out = [];
+  const seen = new Set();
+  for (const token of arr) {
+    const m = String(token || '').match(/\d{6}/);
+    if (!m) continue;
+    const code = m[0];
+    if (seen.has(code)) continue;
+    seen.add(code);
+    out.push(code);
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
+async function runBatchQueueWorker(activePort) {
+  const baseUrl = `http://127.0.0.1:${activePort}`;
+  try {
+    for (let i = 0; i < batchQueue.items.length; i++) {
+      if (batchQueue.stopRequested) {
+        for (let j = i; j < batchQueue.items.length; j++) {
+          if (batchQueue.items[j].status === 'pending') {
+            batchQueue.items[j].status = 'cancelled';
+            batchQueue.items[j].message = '사용자 중지';
+          }
+        }
+        break;
+      }
+
+      batchQueue.currentIndex = i;
+      const item = batchQueue.items[i];
+      item.status = 'running';
+      item.message = '품번 정보·사진 수집 중…';
+      addLog(`📋 연속 제작 [${i + 1}/${batchQueue.items.length}] ${item.style} 시작`);
+
+      try {
+        const loadRes = await fetch(`${baseUrl}/api/load-product`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({query: item.style}),
+        });
+        const loadJson = await loadRes.json().catch(() => ({}));
+        if (!loadRes.ok) {
+          throw new Error(loadJson.error || `품번 불러오기 실패 (${loadRes.status})`);
+        }
+        item.name = session.product?.name || session.facts?.headline || item.style;
+        item.message = batchQueue.mode === 'photos-only' ? '사진 전용 숏츠 제작 중…' : 'Google Vids 8초 + 최종 합성 중…';
+
+        const prevFilename = session.render?.lastOutput?.filename || '';
+        const genUrl = batchQueue.mode === 'photos-only' ? `${baseUrl}/api/render` : `${baseUrl}/api/vids/generate-8s`;
+        const genBody = batchQueue.mode === 'photos-only'
+          ? {photosOnly: true, dynamicPhotoCinema: true}
+          : {durationSec: 8, autoChainRender: true};
+
+        const genRes = await fetch(genUrl, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(genBody),
+        });
+        const genJson = await genRes.json().catch(() => ({}));
+        if (!genRes.ok) {
+          throw new Error(genJson.error || `영상 제작 시작 실패 (${genRes.status})`);
+        }
+
+        // 현재 품번의 Vids/렌더 완료 대기 (최대 4분)
+        const deadline = Date.now() + 240000;
+        while (Date.now() < deadline) {
+          await new Promise(r => setTimeout(r, 1200));
+          if (!session.flow.busy && !session.render.busy) break;
+        }
+        if (session.flow.busy || session.render.busy) {
+          throw new Error('제작 시간이 초과되었습니다(4분).');
+        }
+        if (session.render.error) {
+          throw new Error(session.render.error);
+        }
+        if (session.flow.status === 'error' && session.flow.message) {
+          throw new Error(session.flow.message);
+        }
+
+        const out = session.render?.lastOutput;
+        if (out?.filename && out.filename !== prevFilename) {
+          item.status = 'done';
+          item.filename = out.filename;
+          item.coverFilename = out.coverFilename || '';
+          item.durationSec = out.durationSec || 0;
+          item.message = `완료 (${out.durationSec || 0}초 · ${((out.sizeBytes || 0) / (1024 * 1024)).toFixed(1)}MB)`;
+          addLog(`✅ 연속 제작 [${i + 1}/${batchQueue.items.length}] ${item.style} 완료: ${out.filename}`);
+        } else {
+          throw new Error('완성 영상 파일이 확인되지 않았습니다.');
+        }
+      } catch (err) {
+        item.status = 'error';
+        item.error = String(err?.message || '오류');
+        item.message = `실패: ${item.error.slice(0, 60)}`;
+        addLog(`❌ 연속 제작 [${i + 1}/${batchQueue.items.length}] ${item.style} 실패: ${item.error}`);
+      }
+    }
+  } finally {
+    batchQueue.busy = false;
+    batchQueue.currentIndex = -1;
+    batchQueue.finishedAt = Date.now();
+    const okCount = batchQueue.items.filter(x => x.status === 'done').length;
+    addLog(`📋 다중 품번 연속 제작 종료: ${okCount}/${batchQueue.items.length}편 완성`);
+  }
+}
+
 async function buildClientState() {
   const env = getEnvironmentStatus();
   const recentStyles = await listRegistrarStyles(12);
@@ -657,6 +783,13 @@ async function buildClientState() {
     customBgmTracks,
     desktopBgmDir: getDesktopBgmDir(),
     showhostTts: getShowhostTtsStatus(),
+    batchQueue: {
+      busy: batchQueue.busy,
+      stopRequested: batchQueue.stopRequested,
+      mode: batchQueue.mode,
+      currentIndex: batchQueue.currentIndex,
+      items: batchQueue.items.map(x => ({...x})),
+    },
     autoShowhostScript: (session.product || session.facts?.headline || session.facts?.name)
       ? buildShowhostScript(session.facts, {includeSevenDayShipping: session.options?.includeSevenDayShipping !== false}).fullText
       : '',
@@ -2581,6 +2714,46 @@ const server = http.createServer(async (req, res) => {
       }
       addLog(`폴더를 열었습니다: ${targetDir}`);
       return sendJson(res, 200, {ok: true, path: targetDir});
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/batch/start') {
+      if (batchQueue.busy || session.flow.busy || session.render.busy) {
+        return sendJson(res, 409, {error: '이미 다른 제작 또는 연속 예약 작업이 진행 중입니다.'});
+      }
+      const body = await readJsonBody(req).catch(() => ({}));
+      const styles = parseBatchStyleCodes(body.styles);
+      if (!styles.length) {
+        throw new Error('연속 제작할 6자리 품번을 1개 이상 입력해 주세요. (예: 116955, 115915)');
+      }
+      const mode = body.mode === 'photos-only' ? 'photos-only' : 'vids-8s';
+      batchQueue.busy = true;
+      batchQueue.stopRequested = false;
+      batchQueue.mode = mode;
+      batchQueue.currentIndex = 0;
+      batchQueue.startedAt = Date.now();
+      batchQueue.finishedAt = 0;
+      batchQueue.items = styles.map(style => ({
+        style,
+        name: '',
+        status: 'pending',
+        message: '대기 중',
+        filename: '',
+        coverFilename: '',
+        durationSec: 0,
+        error: '',
+      }));
+      const addr = server.address();
+      const activePort = (typeof addr === 'object' && addr && addr.port) ? addr.port : requestedPort;
+      void runBatchQueueWorker(activePort);
+      return sendJson(res, 202, await buildClientState());
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/batch/cancel') {
+      if (batchQueue.busy) {
+        batchQueue.stopRequested = true;
+        addLog('⏹ 다중 품번 연속 제작 중지를 요청했습니다. 현재 품번 종료 후 멈춥니다.');
+      }
+      return sendJson(res, 200, await buildClientState());
     }
 
     if (req.method === 'POST' && url.pathname === '/api/reset') {
