@@ -2395,18 +2395,23 @@ $('applyTrendBtn')?.addEventListener('click', async () => {
 // 4) 개별 상품 구매 URL 원클릭 붙여넣기 · 비우기 · 통합 스토어 주소 저장
 async function saveProductUrlImmediate(rawVal, toastMsg) {
   const input = $('factProductUrlInput');
+  const studioInput = $('pubStudioUrlInput');
   const trimmed = String(rawVal ?? input?.value ?? '').trim();
   if (trimmed && !/^https?:\/\//i.test(trimmed)) {
     return showToast('https:// 로 시작하는 상품 주소를 붙여넣어 주세요.');
   }
-  if (input) input.value = trimmed;
   try {
     appState = await api('/api/facts/update', {
       method: 'POST',
       body: JSON.stringify({facts: {productUrl: trimmed}}),
     });
+    const cleaned = appState?.facts?.productUrl || appState?.publishKit?.effectiveUrl || '';
+    if (input) input.value = trimmed ? cleaned : '';
+    if (studioInput) studioInput.value = trimmed ? cleaned : '';
+    // URL이 바뀌면 쇼츠 설명란·클립 본문·고정댓글을 새 개별 상품 URL로 즉시 재반영
+    resetPublishManualEdits(`${appState?.facts?.style || ''}::${appState?.publishKit?.effectiveUrl || ''}`);
     renderPublishKit();
-    showToast(toastMsg || (trimmed ? '🔗 개별 상품 URL이 품번별로 저장·적용되었습니다!' : '개별 URL을 비웠습니다 (통합 스토어 주소 사용)'));
+    showToast(toastMsg || (trimmed ? '🔗 추적 꼬리표를 제거한 짧은 개별 상품 URL로 저장·반영했습니다!' : '개별 URL을 비웠습니다 (통합 스토어 주소 사용)'));
   } catch (err) {
     showToast(err.message);
   }
