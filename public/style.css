@@ -2580,6 +2580,29 @@ button:disabled {
 }
 
 /* === 넓은 2단 클립 · 쇼츠 배포 스튜디오 모달 === */
+.topbar-publish-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 0;
+  background: linear-gradient(135deg, #03a94d 0%, #1c1917 65%, #dc2626 100%);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(28, 25, 23, 0.22);
+  transition: transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.topbar-publish-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px rgba(28, 25, 23, 0.28);
+}
+
 .stage-publish-open-btn {
   width: 100%;
   padding: 12px 16px;

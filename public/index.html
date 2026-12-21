@@ -35,6 +35,9 @@
     </div>
 
     <div class="header-actions">
+      <button type="button" class="topbar-publish-btn" id="topbarOpenPublishBtn" title="네이버 클립 · 유튜브 쇼츠 배포 스튜디오 크게 열기">
+        🚀 클립 · 쇼츠 배포
+      </button>
       <button type="button" class="ghost-btn" id="themeToggle">
         <span id="themeToggleText">다크</span>
       </button>
@@ -465,37 +468,11 @@
         </div>
       </div>
 
-      <!-- 접이식: 다중 품번 연속 자동 제작 큐 (3~5개 예약 생산) -->
-      <details class="accordion-card" id="batchQueueCard">
-        <summary class="accordion-summary">
-          <span>📋 다중 품번 연속 자동 제작</span>
-          <span class="meta-label" id="batchQueueBadge">대기</span>
-        </summary>
-        <div class="accordion-body">
-          <div class="publish-field">
-            <label for="batchStylesInput">예약할 6자리 품번 (쉼표 또는 줄바꿈, 최대 10개)</label>
-            <textarea id="batchStylesInput" rows="3" placeholder="예: 116955, 115915, 026952"></textarea>
-          </div>
-          <div class="publish-field">
-            <label for="batchModeSelect">제작 방식</label>
-            <select id="batchModeSelect">
-              <option value="vids-8s" selected>Google Vids 10초(교차편집) → 25초 하이브리드 (추천)</option>
-              <option value="photos-only">사진만으로 역동 숏츠 (초고속)</option>
-            </select>
-          </div>
-          <div class="batch-action-row">
-            <button type="button" class="primary-btn" id="startBatchBtn">▶ 연속 제작 시작</button>
-            <button type="button" class="mini-btn danger" id="cancelBatchBtn" hidden>■ 예약 중지</button>
-          </div>
-          <ul id="batchQueueList" class="batch-queue-list"></ul>
-        </div>
-      </details>
-
-      <!-- 접이식: 클립 · 쇼츠 · 릴스 배포 -->
+      <!-- 접이식: 클립 · 쇼츠 배포 (클릭 시 넓은 2단 배포 창 자동 오픈) -->
       <details class="accordion-card" id="publishKitCard">
-        <summary class="accordion-summary">
-          <span>클립 · 쇼츠 · 릴스 배포</span>
-          <span class="meta-label" id="publishStoreBadge">스토어 연결</span>
+        <summary class="accordion-summary" id="publishKitSummary">
+          <span>🚀 클립 · 쇼츠 배포</span>
+          <span class="meta-label" id="publishStoreBadge">크게 열기 ↗</span>
         </summary>
         <div class="accordion-body">
           <div class="publish-wide-trigger-row">
@@ -516,7 +493,6 @@
           <div class="publish-tabs" id="publishPlatformTabs">
             <button type="button" class="tab-btn active" data-platform="clip">네이버 클립</button>
             <button type="button" class="tab-btn" data-platform="shorts">유튜브 쇼츠</button>
-            <button type="button" class="tab-btn" data-platform="reels">인스타 릴스</button>
           </div>
 
           <div class="publish-field" id="publishTitleWrap">
@@ -550,7 +526,6 @@
             <div class="multi-upload-checks">
               <label class="toggle-inline"><input type="checkbox" id="chkUploadClip" checked><span>클립</span></label>
               <label class="toggle-inline"><input type="checkbox" id="chkUploadYoutube" checked><span>쇼츠</span></label>
-              <label class="toggle-inline"><input type="checkbox" id="chkUploadReels" checked><span>릴스</span></label>
             </div>
             <div class="multi-upload-btns">
               <button type="button" class="cta-btn compact-cta" id="multiUploadPrepareBtn">선택 플랫폼 자동 준비</button>
@@ -569,6 +544,32 @@
               <input type="text" id="publishStoreUrlInput" placeholder="https://shopping.naver.com/window/department/store/...">
             </div>
           </details>
+        </div>
+      </details>
+
+      <!-- 접이식: 다중 품번 연속 자동 제작 큐 (3~5개 예약 생산) -->
+      <details class="accordion-card" id="batchQueueCard">
+        <summary class="accordion-summary">
+          <span>📋 다중 품번 연속 자동 제작</span>
+          <span class="meta-label" id="batchQueueBadge">대기</span>
+        </summary>
+        <div class="accordion-body">
+          <div class="publish-field">
+            <label for="batchStylesInput">예약할 6자리 품번 (쉼표 또는 줄바꿈, 최대 10개)</label>
+            <textarea id="batchStylesInput" rows="3" placeholder="예: 116955, 115915, 026952"></textarea>
+          </div>
+          <div class="publish-field">
+            <label for="batchModeSelect">제작 방식</label>
+            <select id="batchModeSelect">
+              <option value="vids-8s" selected>Google Vids 10초(교차편집) → 25초 하이브리드 (추천)</option>
+              <option value="photos-only">사진만으로 역동 숏츠 (초고속)</option>
+            </select>
+          </div>
+          <div class="batch-action-row">
+            <button type="button" class="primary-btn" id="startBatchBtn">▶ 연속 제작 시작</button>
+            <button type="button" class="mini-btn danger" id="cancelBatchBtn" hidden>■ 예약 중지</button>
+          </div>
+          <ul id="batchQueueList" class="batch-queue-list"></ul>
         </div>
       </details>
 
@@ -728,18 +729,8 @@
         <div id="pubStudioRemoteResults" class="publish-remote-results" hidden></div>
 
         <details class="sub-drawer pub-studio-extra">
-          <summary>🟣 인스타 릴스 문구 & 기본 스토어 URL 설정</summary>
-          <div class="pub-studio-extra-grid">
-            <div class="pub-studio-field">
-              <div class="field-head-row">
-                <label for="pubStudioReelsBody">인스타 릴스 캡션</label>
-                <div class="inline-btns">
-                  <button type="button" class="mini-btn" id="pubStudioCopyReelsBtn">📋 복사</button>
-                  <button type="button" class="mini-btn" id="pubStudioRunReelsBtn">🟣 릴스 자동 준비</button>
-                </div>
-              </div>
-              <textarea id="pubStudioReelsBody" rows="4" placeholder="인스타 릴스 캡션"></textarea>
-            </div>
+          <summary>⚙ 기본 스토어 URL 설정</summary>
+          <div style="padding-top:10px;">
             <div class="pub-studio-field">
               <label for="pubStudioBaseStoreInput">기본 스토어 메인 URL (개별 URL 미입력 시 폴백)</label>
               <input type="url" id="pubStudioBaseStoreInput" placeholder="https://shopping.naver.com/window/department/store/...">

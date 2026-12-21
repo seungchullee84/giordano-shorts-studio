@@ -2482,15 +2482,14 @@ $('multiUploadLoginBtn')?.addEventListener('click', async () => {
     const platforms = [];
     if ($('chkUploadClip')?.checked) platforms.push('clip');
     if ($('chkUploadYoutube')?.checked) platforms.push('youtube');
-    if ($('chkUploadReels')?.checked) platforms.push('reels');
     if (btn) {
       btn.disabled = true;
       btn.textContent = '⏳ 여는 중…';
     }
-    showToast('🔑 전용 Chrome에 로그인 창을 여는 중입니다…');
+    showToast('🔑 전용 Chrome에 클립 · 쇼츠 로그인 창을 여는 중입니다…');
     appState = await api('/api/publish/open-logins', {
       method: 'POST',
-      body: JSON.stringify({platforms: platforms.length ? platforms : ['clip', 'youtube', 'reels']}),
+      body: JSON.stringify({platforms: platforms.length ? platforms : ['clip', 'youtube']}),
     });
     renderAll();
     showToast('🔑 전용 Chrome에 로그인 창을 열었습니다! 로그인 후 동시 자동 준비를 눌러주세요.');
@@ -2574,7 +2573,6 @@ $('multiUploadPrepareBtn')?.addEventListener('click', () => {
   const platforms = [];
   if ($('chkUploadClip')?.checked) platforms.push('clip');
   if ($('chkUploadYoutube')?.checked) platforms.push('youtube');
-  if ($('chkUploadReels')?.checked) platforms.push('reels');
   runPublishRemotePrepare(platforms);
 });
 
@@ -2595,8 +2593,14 @@ function closePublishStudioModal() {
   if (modal) modal.hidden = true;
 }
 
+$('topbarOpenPublishBtn')?.addEventListener('click', openPublishStudioModal);
 $('openPublishStudioBtn')?.addEventListener('click', openPublishStudioModal);
 $('openPublishStudioFromCardBtn')?.addEventListener('click', openPublishStudioModal);
+// 우측 [클립 · 쇼츠 배포] 헤더를 누르면 좁은 아코디언 대신 넓은 2단 배포 창을 바로 연다
+$('publishKitSummary')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  openPublishStudioModal();
+});
 $('closePublishStudioBtn')?.addEventListener('click', closePublishStudioModal);
 $('pubStudioBackdrop')?.addEventListener('click', closePublishStudioModal);
 document.addEventListener('keydown', (e) => {
