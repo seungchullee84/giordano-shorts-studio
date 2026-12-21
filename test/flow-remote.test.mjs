@@ -287,7 +287,9 @@ test('네이버 클립 · 유튜브 쇼츠 · 인스타 릴스 3대 플랫폼 �
       publishSettings: loaded,
     });
     assert.equal(kit.effectiveUrl, sampleUrl);
-    assert.ok(kit.clip.body.includes(sampleUrl));
+    assert.equal(kit.clip.productUrl, sampleUrl);
+    assert.ok(kit.clip.body.includes('쇼핑 태그'));
+    assert.ok((kit.clip.tags || []).length <= 5, '네이버 클립 해시태그는 5개 이하여야 함');
     assert.ok(kit.shorts.title.includes('#Shorts'));
     assert.ok(kit.shorts.description.includes(sampleUrl));
     assert.ok(kit.shorts.pinnedComment.includes(sampleUrl));
@@ -313,7 +315,8 @@ test('품번별 개별 상품 URL 영구 기억 · 통합 스토어 폴백 · �
     const kitWithProd = buildPublishKit({product: {style: '026980', name: '맨투맨'}, facts: {style: '026980'}, publishSettings: settings});
     assert.equal(kitWithProd.effectiveUrl, prodUrl);
     assert.equal(kitWithProd.usingProductUrl, true);
-    assert.ok(kitWithProd.clip.body.includes(prodUrl));
+    assert.equal(kitWithProd.clip.productUrl, prodUrl);
+    assert.ok(!kitWithProd.clip.body.includes('http'), '네이버 클립 본문에는 클릭 안 되는 긴 URL을 생략해야 함');
 
     // 추적 꼬리표(?NaPm=..., utm_*) 자동 제거 및 네이버 상품번호 추출 검증
     const dirtyUrl = 'https://shopping.naver.com/window-products/department/1234567890?NaPm=ct%3Dabc%7Cci%3Dshoppingwindow&utm_source=test';
@@ -328,7 +331,7 @@ test('품번별 개별 상품 URL 영구 기억 · 통합 스토어 폴백 · �
       publishSettings: settings,
     });
     assert.ok(!topLinkKit.clip.body.includes('NaPm='), '추적 파라미터가 제거되어야 함');
-    assert.ok(topLinkKit.clip.body.indexOf(cleanedUrl) < topLinkKit.clip.body.indexOf('• 품번:'), '클립 구매링크가 상품 정보보다 위에 있어야 함');
+    assert.equal(topLinkKit.clip.productUrl, cleanedUrl);
     assert.ok(topLinkKit.shorts.description.indexOf(cleanedUrl) < topLinkKit.shorts.description.indexOf('[상품 정보'), '쇼츠 구매링크가 상품 정보보다 위에 있어야 함');
     assert.ok(topLinkKit.reels.caption.indexOf(cleanedUrl) < topLinkKit.reels.caption.indexOf('지오다노 3팩'), '릴스 구매링크가 상품 상세보다 위에 있어야 함');
 
@@ -377,6 +380,7 @@ test('반팔 티셔츠 해시태그 정확도 (셔츠 오분류 및 #오오티�
   assert.doesNotMatch(hiddenPriceKit.shorts.title + hiddenPriceKit.shorts.description + hiddenPriceKit.shorts.pinnedComment, /49,800/);
   assert.equal(hiddenPriceKit.productId, '1234567890');
   assert.ok(Array.isArray(hiddenPriceKit.shorts.tags) && hiddenPriceKit.shorts.tags.length >= 6);
+  assert.deepEqual(hiddenPriceKit.clip.tags, ['#지오다노', '#동탄롯데백화점', '#코듀로이팬츠', '#기모바지', '#와이드팬츠']);
   assert.ok(hiddenPriceKit.clip.body.includes('쇼핑 태그'));
   assert.ok(hiddenPriceKit.clip.body.includes('주 7일 배송'));
 });
