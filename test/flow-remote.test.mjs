@@ -292,7 +292,9 @@ test('네이버 클립 · 유튜브 쇼츠 · 인스타 릴스 3대 플랫폼 �
     assert.ok((kit.clip.tags || []).length <= 5, '네이버 클립 해시태그는 5개 이하여야 함');
     assert.ok(kit.shorts.title.includes('#Shorts'));
     assert.ok(kit.shorts.description.includes(sampleUrl));
+    assert.ok(kit.shorts.description.includes('고정 댓글'), '유튜브 설명란에 고정 댓글 URL 유도가 포함되어야 함');
     assert.ok(kit.shorts.pinnedComment.includes(sampleUrl));
+    assert.ok(kit.shorts.pinnedComment.includes('검색'), '고정 댓글에 링크 클릭 불가 대비 검색 안내가 포함되어야 함');
     assert.ok(kit.reels.caption.includes('026980'));
     assert.ok(kit.reels.caption.includes(sampleUrl));
   } finally {

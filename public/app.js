@@ -696,6 +696,9 @@ function renderFactsAndOptions() {
   if ($('includeSevenDayShippingCheck')) {
     $('includeSevenDayShippingCheck').checked = options.includeSevenDayShipping !== false;
   }
+  if ($('embedCoverThumbnailCheck')) {
+    $('embedCoverThumbnailCheck').checked = options.embedCoverThumbnail !== false;
+  }
   if ($('motionStyleSelect')) {
     $('motionStyleSelect').value = options.motionStyle || 'auto-random';
   }
@@ -971,6 +974,7 @@ function syncPublishStudioModal(kit, settings = {}) {
   }
 
   const coverUrl = appState?.render?.lastOutput?.coverUrl || '';
+  const coverFilename = appState?.render?.lastOutput?.coverFilename || 'shorts-thumbnail.jpg';
   const coverWrap = $('pubStudioCoverWrap');
   const coverImg = $('pubStudioCoverImg');
   if (coverWrap && coverImg) {
@@ -979,6 +983,23 @@ function syncPublishStudioModal(kit, settings = {}) {
       if (coverImg.getAttribute('src') !== coverUrl) coverImg.src = coverUrl;
     } else {
       coverWrap.hidden = true;
+    }
+  }
+  const ytThumbWrap = $('pubStudioYtThumbWrap');
+  const ytThumbImg = $('pubStudioYtThumbImg');
+  const ytThumbDown = $('pubStudioYtThumbDown');
+  if (ytThumbWrap && ytThumbImg) {
+    if (coverUrl) {
+      ytThumbWrap.hidden = false;
+      if (ytThumbImg.getAttribute('src') !== coverUrl) ytThumbImg.src = coverUrl;
+      if (ytThumbDown) {
+        ytThumbDown.hidden = false;
+        ytThumbDown.href = coverUrl;
+        ytThumbDown.setAttribute('download', coverFilename);
+      }
+    } else {
+      ytThumbWrap.hidden = true;
+      if (ytThumbDown) ytThumbDown.hidden = true;
     }
   }
 
@@ -1555,6 +1576,7 @@ function scheduleSaveFactsAndOptions() {
             vidsMotionPreset: $('vidsMotionPresetSelect')?.value || curOpts.vidsMotionPreset || 'auto-random',
             sfxEnabled: $('sfxEnabledCheck') ? $('sfxEnabledCheck').checked : (curOpts.sfxEnabled !== false),
             includeSevenDayShipping: $('includeSevenDayShippingCheck') ? $('includeSevenDayShippingCheck').checked : (curOpts.includeSevenDayShipping !== false),
+            embedCoverThumbnail: $('embedCoverThumbnailCheck') ? $('embedCoverThumbnailCheck').checked : (curOpts.embedCoverThumbnail !== false),
             showhostEnabled: $('showhostEnabledCheck') ? $('showhostEnabledCheck').checked : (curOpts.showhostEnabled !== false),
             showhostVoice: $('showhostVoiceSelect')?.value || curOpts.showhostVoice || 'AnnaKim',
             showhostSpeed: Number($('showhostSpeedSelect')?.value || curOpts.showhostSpeed || 1.12),
@@ -1782,6 +1804,7 @@ async function triggerRender(photosOnly = false, extraOptions = {}) {
           vidsMotionPreset: $('vidsMotionPresetSelect')?.value || curOpts.vidsMotionPreset || 'auto-random',
           sfxEnabled: $('sfxEnabledCheck') ? $('sfxEnabledCheck').checked : (curOpts.sfxEnabled !== false),
           includeSevenDayShipping: $('includeSevenDayShippingCheck') ? $('includeSevenDayShippingCheck').checked : (curOpts.includeSevenDayShipping !== false),
+          embedCoverThumbnail: $('embedCoverThumbnailCheck') ? $('embedCoverThumbnailCheck').checked : (curOpts.embedCoverThumbnail !== false),
           showhostEnabled: $('showhostEnabledCheck') ? $('showhostEnabledCheck').checked : (curOpts.showhostEnabled !== false),
           showhostVoice: $('showhostVoiceSelect')?.value || curOpts.showhostVoice || 'AnnaKim',
           showhostSpeed: Number($('showhostSpeedSelect')?.value || curOpts.showhostSpeed || 1.12),
@@ -2042,7 +2065,7 @@ if (savedTheme === 'light' || savedTheme === 'dark') {
 [
   'factStyle', 'factPrice', 'factSalePrice', 'factPriceBadge', 'priceDisplayModeSelect', 'factMaterial', 'factHeadline', 'factHookText', 'factPoints',
   'frameLayoutSelect', 'captionStyleSelect', 'captionPositionSelect', 'transitionStyleSelect', 'builtinBgmSelect', 'includeSplitShowcaseCheck',
-  'motionStyleSelect', 'vidsMotionPresetSelect', 'sfxEnabledCheck', 'includeSevenDayShippingCheck',
+  'motionStyleSelect', 'vidsMotionPresetSelect', 'sfxEnabledCheck', 'includeSevenDayShippingCheck', 'embedCoverThumbnailCheck',
   'showhostEnabledCheck', 'showhostVoiceSelect', 'showhostSpeedSelect', 'showhostScriptInput',
   'videoSpeedSelect', 'targetDurationInput', 'bgmVolumeInput', 'origVolumeInput',
   'keepOriginalAudioCheck', 'showLogoCheck', 'showPriceCheck', 'showColorsCheck', 'includeEndingCheck',
@@ -2127,6 +2150,7 @@ $('vids8sAutoBtn')?.addEventListener('click', async () => {
           vidsMotionPreset: $('vidsMotionPresetSelect')?.value || curOpts.vidsMotionPreset || 'auto-random',
           sfxEnabled: $('sfxEnabledCheck') ? $('sfxEnabledCheck').checked : (curOpts.sfxEnabled !== false),
           includeSevenDayShipping: $('includeSevenDayShippingCheck') ? $('includeSevenDayShippingCheck').checked : (curOpts.includeSevenDayShipping !== false),
+          embedCoverThumbnail: $('embedCoverThumbnailCheck') ? $('embedCoverThumbnailCheck').checked : (curOpts.embedCoverThumbnail !== false),
           showhostEnabled: $('showhostEnabledCheck') ? $('showhostEnabledCheck').checked : (curOpts.showhostEnabled !== false),
           showhostVoice: $('showhostVoiceSelect')?.value || curOpts.showhostVoice || 'AnnaKim',
           showhostSpeed: Number($('showhostSpeedSelect')?.value || curOpts.showhostSpeed || 1.12),
@@ -2685,3 +2709,37 @@ $('pubStudioRunYoutubeBtn')?.addEventListener('click', () => runPublishRemotePre
 $('pubStudioRunBothBtn')?.addEventListener('click', () => runPublishRemotePrepare(['clip', 'youtube']));
 $('pubStudioRunReelsBtn')?.addEventListener('click', () => runPublishRemotePrepare(['reels']));
 $('pubStudioLoginBtn')?.addEventListener('click', () => $('multiUploadLoginBtn')?.click());
+
+$('pubStudioYtCommentBtn')?.addEventListener('click', async () => {
+  const btn = $('pubStudioYtCommentBtn');
+  const commentText = ($('pubStudioShortsComment')?.value || appState?.publishKit?.shorts?.pinnedComment || '').trim();
+  const titleHint = ($('pubStudioShortsTitle')?.value || appState?.publishKit?.shorts?.title || '').trim();
+  if (!commentText) return showToast('입력할 고정 댓글 문구가 비어 있습니다.');
+  try {
+    navigator.clipboard.writeText(commentText).catch(() => {});
+  } catch {}
+  try {
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '⏳ 여는 중…';
+    }
+    showLiveBanner('running', '💬 전용 Chrome에서 최신 유튜브 쇼츠 댓글창에 고정 댓글을 입력하는 중…', '댓글 준비');
+    const res = await api('/api/publish/youtube-comment', {
+      method: 'POST',
+      body: JSON.stringify({commentText, titleHint}),
+    });
+    appState = res;
+    renderAll();
+    const cr = res?.commentResult || {};
+    showLiveBanner(cr.ok ? 'done' : 'error', cr.message || '유튜브 댓글창을 열었습니다.', cr.ok ? '완료' : '', 5000);
+    showToast(cr.message || '유튜브 댓글창에 고정 댓글을 입력했습니다!');
+  } catch (err) {
+    showLiveBanner('error', `유튜브 댓글 입력 오류 · ${err.message}`, '', 4500);
+    showToast(err.message);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '💬 댓글 자동 입력';
+    }
+  }
+});

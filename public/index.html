@@ -178,6 +178,10 @@
               <input type="checkbox" id="includeSevenDayShippingCheck" checked>
               <span>주 7일 배송 포함 (엔딩 자막 동시 표기)</span>
             </label>
+            <label class="toggle-inline" title="완성 영상 맨 앞 0.1초(3프레임)에 9:16 고클릭 썸네일을 넣어 모바일 유튜브 앱에서 0초 프레임으로 바로 선택할 수 있게 합니다.">
+              <input type="checkbox" id="embedCoverThumbnailCheck" checked>
+              <span>쇼츠 썸네일 맨 앞 0.1초 삽입</span>
+            </label>
             <span class="meta-label" id="showhostLengthHint">예상 약 24초</span>
           </div>
 
@@ -688,6 +692,16 @@
             </div>
           </div>
 
+          <div class="pub-clip-meta-row compact" id="pubStudioYtThumbRow">
+            <div class="pub-cover-thumb-wrap compact" id="pubStudioYtThumbWrap" hidden>
+              <img id="pubStudioYtThumbImg" alt="유튜브 쇼츠 썸네일">
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="meta-label">9:16 고클릭 썸네일 (영상 0.1초 첫프레임 자동 포함)</span>
+              <a class="mini-btn" id="pubStudioYtThumbDown" href="#" download hidden>썸네일 저장</a>
+            </div>
+          </div>
+
           <div class="pub-studio-field">
             <div class="field-head-row">
               <label for="pubStudioShortsTitle">제목 <span id="pubStudioShortsTitleCount" class="muted-inline"></span></label>
@@ -698,10 +712,21 @@
 
           <div class="pub-studio-field">
             <div class="field-head-row">
-              <label for="pubStudioShortsDesc">설명</label>
+              <label for="pubStudioShortsComment">고정 댓글 (URL 유도 · 게시 후 바로 입력)</label>
+              <div class="inline-btns">
+                <button type="button" class="mini-btn" id="pubStudioCopyShortsCommentBtn">복사</button>
+                <button type="button" class="mini-btn active" id="pubStudioYtCommentBtn" title="게시한 최신 쇼츠 영상 댓글창을 열어 고정 댓글을 자동 입력합니다 (등록 직전 정지)">💬 댓글 자동 입력</button>
+              </div>
+            </div>
+            <textarea id="pubStudioShortsComment" rows="3" placeholder="고정 댓글"></textarea>
+          </div>
+
+          <div class="pub-studio-field">
+            <div class="field-head-row">
+              <label for="pubStudioShortsDesc">설명 (고정 댓글 URL 유도 포함)</label>
               <button type="button" class="mini-btn active" id="pubStudioCopyShortsDescBtn">복사</button>
             </div>
-            <textarea id="pubStudioShortsDesc" rows="7" placeholder="쇼츠 설명"></textarea>
+            <textarea id="pubStudioShortsDesc" rows="4" placeholder="쇼츠 설명"></textarea>
           </div>
 
           <div class="pub-studio-field">
@@ -709,15 +734,7 @@
               <label for="pubStudioShortsTags">검색 태그</label>
               <button type="button" class="mini-btn" id="pubStudioCopyShortsTagsBtn">복사</button>
             </div>
-            <textarea id="pubStudioShortsTags" rows="2" placeholder="쉼표(,) 구분 태그"></textarea>
-          </div>
-
-          <div class="pub-studio-field">
-            <div class="field-head-row">
-              <label for="pubStudioShortsComment">고정 댓글</label>
-              <button type="button" class="mini-btn" id="pubStudioCopyShortsCommentBtn">복사</button>
-            </div>
-            <textarea id="pubStudioShortsComment" rows="2" placeholder="고정 댓글"></textarea>
+            <textarea id="pubStudioShortsTags" rows="1" placeholder="쉼표(,) 구분 태그"></textarea>
           </div>
         </section>
       </div>

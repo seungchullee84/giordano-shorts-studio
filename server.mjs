@@ -56,6 +56,7 @@ import {generateHookMentions} from './lib/hook-generator.mjs';
 import {buildTrendStrategy} from './lib/trend-engine.mjs';
 import {
   openPlatformLoginTabs,
+  prepareYoutubePinnedComment,
   runMultiPlatformPrepare,
 } from './lib/multi-upload-remote.mjs';
 import {
@@ -179,6 +180,7 @@ function createInitialSession() {
       sfxEnabled: true,
       lastUsedSfxIds: [],
       includeSevenDayShipping: true,
+      embedCoverThumbnail: true,
       showhostEnabled: true,
       showhostVoice: DEFAULT_SHOWHOST_VOICE,
       showhostSpeed: DEFAULT_SHOWHOST_SPEED,
@@ -2830,6 +2832,40 @@ const server = http.createServer(async (req, res) => {
       })();
 
       return sendJson(res, 202, await buildClientState());
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/publish/youtube-comment') {
+      const body = await readJsonBody(req);
+      const publishSettings = loadPublishSettingsSync(dataDir);
+      const defaultKit = buildPublishKit({
+        product: session.product,
+        facts: session.facts,
+        garmentCategory: session.flow?.garmentCategory || 'auto',
+        publishSettings,
+      });
+      const commentText = String(body?.commentText ?? defaultKit.shorts.pinnedComment ?? '').trim();
+      const titleHint = String(body?.titleHint ?? defaultKit.shorts.title ?? '').trim();
+      if (!commentText) {
+        throw new Error('입력할 고정 댓글 문구가 비어 있습니다.');
+      }
+      const out = await prepareYoutubePinnedComment({
+        profileDir: flowProfileDir,
+        commentText,
+        titleHint,
+        onStatus: (msg) => addLog(msg),
+      });
+      session.publishRemote = {
+        ...(session.publishRemote || {}),
+        busy: false,
+        status: out.ok ? 'completed' : 'error',
+        message: out.message,
+      };
+      addLog(out.message);
+      saveSessionState();
+      return sendJson(res, 200, {
+        ...(await buildClientState()),
+        commentResult: out,
+      });
     }
 
     if (req.method === 'POST' && url.pathname === '/api/publish/settings') {
