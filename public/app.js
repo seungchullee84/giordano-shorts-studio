@@ -821,6 +821,11 @@ function renderPublishKit() {
   if (searchLink) {
     searchLink.href = kit?.baseStoreUrl || settings.storeUrl || kit?.storeSearchUrl || 'https://shopping.naver.com/';
   }
+  const topStoreLink = $('topbarStoreLink');
+  if (topStoreLink) {
+    topStoreLink.href = kit?.effectiveUrl || kit?.baseStoreUrl || settings.storeUrl || 'https://shopping.naver.com/';
+    topStoreLink.title = kit?.usingProductUrl ? '현재 상품 스토어 페이지 바로가기' : '동탄롯데 지오다노 스토어 바로가기';
+  }
   if ($('publishStoreUrlInput') && document.activeElement !== $('publishStoreUrlInput')) {
     $('publishStoreUrlInput').value = settings.storeUrl || '';
   }
