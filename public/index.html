@@ -58,22 +58,22 @@
           <span class="meta-label" id="assetCountLabel">0개</span>
         </div>
 
-        <!-- 8초 Vids 선택 사진 요약 바 (1장 단독) -->
+        <!-- 10초 Vids 선택 사진 요약 바 (1장 단독 · 2~3토막 교차편집) -->
         <div class="frame-dock frame-dock-v2 frame-dock-single" id="frameStoryboardDock">
           <div class="frame-slot start-slot" id="dockStartSlot" title="클릭하면 우측 미리보기로 크게 확인합니다">
             <div class="frame-slot-thumb" id="dockStartThumb">
-              <span class="slot-empty-icon">8s</span>
+              <span class="slot-empty-icon">10s</span>
             </div>
             <div class="frame-slot-info">
-              <span class="slot-kicker start">8초 영상으로 만들 사진 (1장만 선택)</span>
+              <span class="slot-kicker start">10초 움직이는 영상으로 만들 사진 (1장만 선택)</span>
               <strong id="dockStartName">아래 사진 중 1장을 선택하세요</strong>
-              <span class="slot-sub-note">선택한 1장만 8초 영상으로 생성되고, 나머지는 후반 착장·매장 컷으로 들어갑니다.</span>
+              <span class="slot-sub-note">선택한 1장으로 10초 영상을 만들고, 2~3토막으로 나눠 사진과 교차 편집합니다.</span>
             </div>
           </div>
 
           <div class="frame-dock-bridge" hidden>
             <span class="bridge-line" aria-hidden="true"></span>
-            <span class="bridge-mode" id="dockModeLabel">8초 단독</span>
+            <span class="bridge-mode" id="dockModeLabel">10초 · 교차편집</span>
             <button type="button" class="mini-btn swap-btn" id="swapFramesBtn" title="시작과 종료 사진 맞바꾸기" hidden>⇄</button>
           </div>
 
@@ -131,33 +131,19 @@
         <div class="card-head">
           <label class="toggle-inline showhost-toggle">
             <input type="checkbox" id="showhostEnabledCheck" checked>
-            <span>2. 여성 쇼호스트 대본 (Aoede · 1.12x)</span>
+            <span>2. 여성 쇼호스트 대본</span>
           </label>
-          <span class="meta-label" id="showhostStatusPill">Aoede · 1.12x</span>
-        </div>
-
-        <div class="showhost-controls" id="showhostControlsWrap">
-          <div class="showhost-select-row">
-            <select id="showhostVoiceSelect" title="여성 쇼호스트 목소리 선택">
-              <option value="Aoede" selected>1. 아오이데 (Aoede · 기본)</option>
-              <option value="Kore">2. 코레 (Kore · 프리미엄)</option>
-              <option value="Zephyr">3. 제피르 (Zephyr · 활기참)</option>
-              <option value="Leda">4. 레다 (Leda · 산뜻함)</option>
-              <option value="Despina">5. 데스피나 (Despina · 포근함)</option>
-            </select>
-            <select id="showhostSpeedSelect" title="음성 속도">
-              <option value="1">1.0x</option>
-              <option value="1.06">1.06x</option>
-              <option value="1.12" selected>1.12x 추천</option>
-              <option value="1.18">1.18x</option>
-            </select>
+          <div class="inline-btns showhost-head-btns">
             <button type="button" class="mini-btn" id="regenShowhostScriptBtn" title="공식 팩트로 AI 생활어 대본 다시 쓰기">AI 대본 생성</button>
             <button type="button" class="mini-btn active" id="previewShowhostBtn" title="선택한 목소리로 대본 미리듣기">▶ 듣기</button>
           </div>
+          <span class="meta-label" id="showhostStatusPill" hidden>Aoede · 1.12x</span>
+        </div>
 
+        <div class="showhost-controls" id="showhostControlsWrap">
           <div class="script-guide-pills">
             <span>① 공감 훅</span>
-            <span>② 8초 무빙 핏</span>
+            <span>② 10초 무빙 핏</span>
             <span>③ 쉬운 디테일</span>
             <span>④ 컬러 · 가격</span>
             <span>⑤ 주 7일 배송</span>
@@ -191,21 +177,21 @@
 
         <div class="fact-grid">
           <div class="field-group full">
-            <label for="motionStyleSelect">모션그래픽 스타일 (6종 · 일반 5종 랜덤 / 행사 전용)</label>
+            <label for="motionStyleSelect">모션그래픽 스타일 (5+1종 · 상품 분위기별 자동 맞춤)</label>
             <select id="motionStyleSelect">
-              <option value="auto-random" selected>자동 랜덤 (일반 5종 · 행사가 입력 시 스페셜 딜 전용)</option>
-              <option value="editorial-mag">1. 에디토리얼 매거진 (데일리 범용)</option>
-              <option value="luxury-serif">2. 럭셔리 세리프 룩북 (코트 · 니트 · 슬랙스)</option>
-              <option value="active-pop">3. 액티브 릴스 팝 (맨투맨 · 트레이닝 · 캐주얼)</option>
-              <option value="minimal-atelier">4. 미니멀 아뜰리에 (박스 0% 초투명)</option>
-              <option value="film-studio">5. 패션 필름 스튜디오 (뷰파인더 · 영상 최적화)</option>
+              <option value="auto-random" selected>자동 맞춤 (상품 분위기별 자동 선택 · 행사가 입력 시 스페셜 딜)</option>
+              <option value="editorial-mag">1. 에디토리얼 매거진 (코듀로이 · 패딩 · 데일리 아우터)</option>
+              <option value="luxury-serif">2. 럭셔리 세리프 룩북 (코트 · 캐시미어 · 니트 · 슬랙스)</option>
+              <option value="active-pop">3. 액티브 릴스 팝 (후드 · 맨투맨 · 트레이닝 · G-MOTION)</option>
+              <option value="minimal-atelier">4. 미니멀 아뜰리에 (옥스포드 셔츠 · 린넨 · 베이직)</option>
+              <option value="film-studio">5. 패션 필름 스튜디오 (데님 · 카고 · 실루엣 강조)</option>
               <option value="special-deal">6. 백화점 스페셜 딜 (행사가 · 특가 전용)</option>
             </select>
           </div>
 
           <div class="field-group full">
             <div class="field-head-row">
-              <label for="vidsMotionPresetSelect">초반 8초 Vids 구도 (의류별 6종 · 총 18종)</label>
+              <label for="vidsMotionPresetSelect">10초 Vids 무빙 구도 (의류별 6종 · 총 18종)</label>
               <label class="toggle-inline" style="margin:0;font-size:12px;">
                 <input type="checkbox" id="sfxEnabledCheck" checked>
                 <span>효과음(SFX) 9종 랜덤</span>
@@ -348,6 +334,27 @@
                   <button type="button" class="mini-btn" id="removeBgmBtn">제거</button>
                 </div>
               </div>
+              <div class="field-group">
+                <label for="showhostVoiceSelect">쇼호스트 성우 (기본: 안나 김 · v4 Turbo)</label>
+                <select id="showhostVoiceSelect" title="여성 쇼호스트 목소리 선택">
+                  <option value="AnnaKim" selected>1. 안나 김 (Eleven v4 Turbo · 기본 밝고 경쾌)</option>
+                  <option value="Sora">2. 소라 (Eleven v4 Turbo · 부드러운 쇼핑)</option>
+                  <option value="Aoede">3. 아오이데 (Gemini · 백화점 룩북)</option>
+                  <option value="Kore">4. 코레 (Gemini · 프리미엄)</option>
+                  <option value="Zephyr">5. 제피르 (Gemini · 활기참)</option>
+                  <option value="Leda">6. 레다 (Gemini · 산뜻함)</option>
+                  <option value="Despina">7. 데스피나 (Gemini · 포근함)</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="showhostSpeedSelect">음성 속도 (기본: 1.12x)</label>
+                <select id="showhostSpeedSelect" title="음성 속도">
+                  <option value="1">1.0x</option>
+                  <option value="1.06">1.06x</option>
+                  <option value="1.12" selected>1.12x 추천</option>
+                  <option value="1.18">1.18x</option>
+                </select>
+              </div>
               <div class="field-group full">
                 <label for="driveFolderUrlInput">Google 드라이브 저장 폴더 URL</label>
                 <input type="text" id="driveFolderUrlInput" placeholder="https://drive.google.com/drive/folders/...">
@@ -394,12 +401,12 @@
               <span class="live-step" data-step="1">사진준비</span>
               <span class="live-step" data-step="2">Vids접속</span>
               <span class="live-step" data-step="3">사진장착</span>
-              <span class="live-step" data-step="4">8초생성</span>
+              <span class="live-step" data-step="4">10초생성</span>
               <span class="live-step" data-step="5">성우·모션</span>
               <span class="live-step" data-step="6">최종합성</span>
             </div>
             <div class="live-snap-wrap" id="liveSnapWrap" hidden>
-              <img id="liveSnapImg" src="" alt="Google Vids 실시간 진행 화면">
+              <img id="liveSnapImg" alt="Google Vids 실시간 진행 화면">
               <span class="live-snap-badge">진행 화면</span>
             </div>
             <ul class="live-mini-logs" id="liveMiniLogs"></ul>
@@ -409,7 +416,7 @@
         <div class="stage-cta-stack">
           <div class="flow-cta-row">
             <button type="button" class="cta-btn stage-primary-cta" id="vids8sAutoBtn">
-              Google Vids 8초 → 25초 숏츠 원클릭 제작
+              Google Vids 10초(교차편집) → 25초 숏츠 원클릭 제작
             </button>
             <button type="button" class="mini-btn danger" id="flowRemoteCancelBtn" hidden>중지</button>
           </div>
@@ -431,7 +438,7 @@
                 <input type="checkbox" id="autoChainRenderCheck" checked>
                 <span>영상 완성 후 최종 숏츠까지 자동 합성</span>
               </label>
-              <span class="meta-label" id="flowCreditBadge" style="display:block;margin-top:2px;">8초 Vids · 22~28초</span>
+              <span class="meta-label" id="flowCreditBadge" style="display:block;margin-top:2px;">10초 Vids · 2~3토막 교차편집</span>
               <div id="flowStatusBox" class="status-banner" hidden></div>
             </div>
           </details>
@@ -468,7 +475,7 @@
           <div class="publish-field">
             <label for="batchModeSelect">제작 방식</label>
             <select id="batchModeSelect">
-              <option value="vids-8s" selected>Google Vids 8초 → 22초 하이브리드 (추천)</option>
+              <option value="vids-8s" selected>Google Vids 10초(교차편집) → 25초 하이브리드 (추천)</option>
               <option value="photos-only">사진만으로 역동 숏츠 (초고속)</option>
             </select>
           </div>

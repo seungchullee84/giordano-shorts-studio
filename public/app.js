@@ -166,9 +166,9 @@ function renderFilmStrip(assets) {
       : `<img src="${asset.url}" alt="${asset.label}">`;
 
     const ribbonHtml = isHero
-      ? `<span class="asset-role-ribbon start">8초 영상 선택됨</span>`
+      ? `<span class="asset-role-ribbon start">10초 영상 선택됨</span>`
       : (asset.kind === 'vids'
-        ? `<span class="asset-role-ribbon flow">8초 Vids</span>`
+        ? `<span class="asset-role-ribbon flow">10초 Vids</span>`
         : (asset.kind === 'flow' ? `<span class="asset-role-ribbon flow">AI 영상</span>` : ''));
 
     card.innerHTML = `
@@ -186,8 +186,8 @@ function renderFilmStrip(assets) {
           </div>
         ` : ''}
         ${asset.mediaType === 'image' ? `
-          <div class="frame-role-single" role="group" aria-label="8초 영상 사진 선택">
-            <button type="button" class="role-seg-btn hero-pin ${isHero ? 'start-on' : ''}" title="이 사진 1장을 8초 영상 재료로 선택">${isHero ? '✓ 이 사진으로 영상 생성' : '이 사진 선택'}</button>
+          <div class="frame-role-single" role="group" aria-label="10초 영상 사진 선택">
+            <button type="button" class="role-seg-btn hero-pin ${isHero ? 'start-on' : ''}" title="이 사진 1장을 10초 영상 재료로 선택">${isHero ? '✓ 이 사진으로 영상 생성' : '이 사진 선택'}</button>
           </div>
         ` : ''}
         <div class="asset-util-row">
@@ -214,7 +214,7 @@ function renderFilmStrip(assets) {
           body: JSON.stringify({action: 'set-hero', id: asset.id}),
         });
         renderAll();
-        showToast(`8초 영상 사진으로 선택: ${asset.label}`);
+        showToast(`10초 영상 사진으로 선택: ${asset.label}`);
       } catch (err) {
         showToast(err.message);
       }
@@ -684,7 +684,7 @@ function renderFactsAndOptions() {
   if ($('showColorsCheck')) $('showColorsCheck').checked = facts.showColors !== false;
 
   const shEnabled = options.showhostEnabled !== false;
-  const shVoice = options.showhostVoice || 'Aoede';
+  const shVoice = options.showhostVoice || 'AnnaKim';
   const shSpeed = String(options.showhostSpeed ?? 1.12);
   if ($('showhostEnabledCheck')) $('showhostEnabledCheck').checked = shEnabled;
   if ($('showhostVoiceSelect')) $('showhostVoiceSelect').value = shVoice;
@@ -743,8 +743,8 @@ function renderFactsAndOptions() {
     const vbtn = $('vids8sAutoBtn');
     vbtn.disabled = Boolean(flow.busy || appState.render?.busy);
     vbtn.textContent = flow.busy
-      ? 'Google Vids 8초 생성 중…'
-      : 'Google Vids 8초 → 25초 숏츠 원클릭 제작';
+      ? 'Google Vids 10초 생성 중…'
+      : 'Google Vids 10초(교차편집) → 25초 숏츠 원클릭 제작';
   }
   if ($('flowOneTake12sBtn')) {
     const btn = $('flowOneTake12sBtn');
@@ -1035,6 +1035,7 @@ function renderProgressAndOutputs() {
           snapImg.src = flow.liveSnapUrl;
         } else {
           snapWrap.hidden = true;
+          snapImg.removeAttribute('src');
         }
       }
 
@@ -1156,10 +1157,10 @@ function checkAndSwitchCompletedPreview(state, prevState = null) {
     previewOverride = {
       type: 'video',
       url: `${vidsAsset.url}${vidsAsset.url.includes('?') ? '&' : '?'}v=${Date.now()}`,
-      title: vidsAsset.label || 'Google Vids 8초 영상',
+      title: vidsAsset.label || 'Google Vids 10초 영상',
       loop: true,
     };
-    showToast('완성된 8초 영상을 미리보기 화면으로 불러왔습니다.');
+    showToast('완성된 움직이는 영상을 미리보기 화면으로 불러왔습니다.');
   }
 }
 
@@ -1430,7 +1431,7 @@ function scheduleSaveFactsAndOptions() {
             sfxEnabled: $('sfxEnabledCheck') ? $('sfxEnabledCheck').checked : (curOpts.sfxEnabled !== false),
             includeSevenDayShipping: $('includeSevenDayShippingCheck') ? $('includeSevenDayShippingCheck').checked : (curOpts.includeSevenDayShipping !== false),
             showhostEnabled: $('showhostEnabledCheck') ? $('showhostEnabledCheck').checked : (curOpts.showhostEnabled !== false),
-            showhostVoice: $('showhostVoiceSelect')?.value || curOpts.showhostVoice || 'Aoede',
+            showhostVoice: $('showhostVoiceSelect')?.value || curOpts.showhostVoice || 'AnnaKim',
             showhostSpeed: Number($('showhostSpeedSelect')?.value || curOpts.showhostSpeed || 1.12),
             showhostScript: $('showhostScriptInput') ? $('showhostScriptInput').value : (curOpts.showhostScript || ''),
           },
@@ -1657,7 +1658,7 @@ async function triggerRender(photosOnly = false, extraOptions = {}) {
           sfxEnabled: $('sfxEnabledCheck') ? $('sfxEnabledCheck').checked : (curOpts.sfxEnabled !== false),
           includeSevenDayShipping: $('includeSevenDayShippingCheck') ? $('includeSevenDayShippingCheck').checked : (curOpts.includeSevenDayShipping !== false),
           showhostEnabled: $('showhostEnabledCheck') ? $('showhostEnabledCheck').checked : (curOpts.showhostEnabled !== false),
-          showhostVoice: $('showhostVoiceSelect')?.value || curOpts.showhostVoice || 'Aoede',
+          showhostVoice: $('showhostVoiceSelect')?.value || curOpts.showhostVoice || 'AnnaKim',
           showhostSpeed: Number($('showhostSpeedSelect')?.value || curOpts.showhostSpeed || 1.12),
           showhostScript: $('showhostScriptInput') ? $('showhostScriptInput').value : (curOpts.showhostScript || ''),
         },
@@ -1769,7 +1770,7 @@ $('previewShowhostBtn')?.addEventListener('click', async () => {
     const res = await api('/api/showhost/preview', {
       method: 'POST',
       body: JSON.stringify({
-        voice: $('showhostVoiceSelect')?.value || 'Aoede',
+        voice: $('showhostVoiceSelect')?.value || 'AnnaKim',
         speed: Number($('showhostSpeedSelect')?.value || 1.12),
         script: $('showhostScriptInput')?.value || '',
       }),
@@ -1973,7 +1974,7 @@ $('addSellingPointBtn')?.addEventListener('click', () => {
 
 $('vids8sAutoBtn')?.addEventListener('click', async () => {
   previewOverride = null;
-  showLiveBanner('running', 'Google Vids 8초 스타일 무빙 + 착장·디테일 25초 숏츠 제작을 시작합니다…', '실행 중');
+  showLiveBanner('running', 'Google Vids 10초 스타일 무빙(2~3토막 교차편집) + 착장·디테일 숏츠 제작을 시작합니다…', '실행 중');
   try {
     clearTimeout(saveTimer);
     const sellingPointItems = collectSellingPointItemsFromUi();
@@ -2002,7 +2003,7 @@ $('vids8sAutoBtn')?.addEventListener('click', async () => {
           sfxEnabled: $('sfxEnabledCheck') ? $('sfxEnabledCheck').checked : (curOpts.sfxEnabled !== false),
           includeSevenDayShipping: $('includeSevenDayShippingCheck') ? $('includeSevenDayShippingCheck').checked : (curOpts.includeSevenDayShipping !== false),
           showhostEnabled: $('showhostEnabledCheck') ? $('showhostEnabledCheck').checked : (curOpts.showhostEnabled !== false),
-          showhostVoice: $('showhostVoiceSelect')?.value || curOpts.showhostVoice || 'Aoede',
+          showhostVoice: $('showhostVoiceSelect')?.value || curOpts.showhostVoice || 'AnnaKim',
           showhostSpeed: Number($('showhostSpeedSelect')?.value || curOpts.showhostSpeed || 1.12),
           showhostScript: $('showhostScriptInput') ? $('showhostScriptInput').value : (curOpts.showhostScript || ''),
         },
@@ -2012,7 +2013,7 @@ $('vids8sAutoBtn')?.addEventListener('click', async () => {
     appState = await api('/api/vids/generate-8s', {
       method: 'POST',
       body: JSON.stringify({
-        durationSec: 8,
+        durationSec: 10,
         autoChainRender,
         vidsMotionPreset: $('vidsMotionPresetSelect')?.value || 'auto-random',
         heroAssetId: appState?.flow?.heroAssetId || null,
@@ -2022,7 +2023,7 @@ $('vids8sAutoBtn')?.addEventListener('click', async () => {
     refreshState();
   } catch (err) {
     showLiveBanner('error', `Google Vids 오류 · ${err.message}`, '', 5000);
-    showToast(err.message || 'Google Vids 8초 생성 오류');
+    showToast(err.message || 'Google Vids 10초 생성 오류');
   }
 });
 

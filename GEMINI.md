@@ -162,6 +162,23 @@
     - **3순위 — 다중 품번 연속 자동 제작 큐**: `POST /api/batch/start`·`/api/batch/cancel` 및 우측 `📋 다중 품번 연속 자동 제작` 아코디언 패널(최대 10개, Vids 8초 하이브리드 / 사진 전용 선택, 품번별 진행·오류 격리·중지 지원).
     - **4순위 — 엔딩 카드 4초 살아있는 모션 & 공식 팩트 미니 칩**: `ENDING_INTRO_FRAMES` 54프레임(1.8초) 배경 호흡 줌인(`1.00→1.042`) + `주 7일 배송` 골드 배지 광택 스윕(`.ship-shimmer`) + 확인된 팩트 미니 칩(`네 가지 컬러 · 면 60% · 동탄롯데 정품 출고`) 추가.
 
+- **2026-12-21 (v2.3 릴스·쇼츠 퀄리티 전면 고도화 & 안나 김 Eleven v4 Turbo 정식 연동 — 전체 테스트 `47/47 PASS`)**:
+  - **1. 안정성·성능·용량 3대 개선 (`server.mjs`, `lib/workspace-cleanup.mjs`, `lib/showhost-tts.mjs`, `lib/video-renderer.mjs`)**:
+    - 다중 품번 연속 큐(`batchQueue`) `{query}→{input}` 페이로드 버그 수정 및 `x-batch-worker` 충돌 차단, `fastRecompose` 서버 재시작 시 `fastTrackCache` 복원(모션/BGM 유지, 약 44% 시간 단축).
+    - `▶ 듣기` 미리듣기 성우 WAV 재사용(`computeShowhostVoiceSignature`, 중복 API 과금 0원) 및 임시 `showhost-raw-*.wav` 즉시 삭제.
+    - 자동 용량 정리(`lib/workspace-cleanup.mjs`: 품번 변경·기동 30초 후·2시간 주기 + `POST /api/cleanup`, 작업 중 안전 중단 및 세션 참조 경로 100% 보호).
+    - 완성 파일명·커버명에서 `[변우석]`·`[박현지]`·`문가영` 등 캠페인 인물명 자동 제거(`buildShortsOutputFilename`).
+  - **2. 10초 Google Vids 2~3토막 교차편집 & 4대 시각 결함 개선 (`lib/vids-ego.mjs`, `lib/video-renderer.mjs`, `lib/photo-cinema-engine.mjs`, `lib/motion-graphics.mjs`)**:
+    - Vids 기본 길이 `8초 → 10초` 전환 + 착장 사진(앞·옆·뒤 구도 + 업로드 디테일 컷)과 2~3토막 교차편집(Intercut) + `setpts=PTS-STARTPTS` 상시 적용.
+    - 스튜디오 모서리 밝기 샘플링 단색 확장+알파 페더링(`dynorig5`), 4분할 풀-에디토리얼(`1280px`), `wipeleft/wiperight` 제거(`fade/dissolve/smoothup`), 하단 소프트 그라데이션 스크림(`.bbc-scrim`) 및 진행바 최상단(`y=8px`) 이동.
+  - **3. ElevenLabs `eleven_v4_turbo` + 안나 김(`AnnaKim`) 밝고 경쾌한 기본 성우 연동 (`lib/showhost-tts.mjs`, `public/index.html`, `public/app.js`)**:
+    - 한국어 여성 성우 2차 오디션 후 **안나 김 (`AnnaKim`, `uyVNoMrnUku1dZyVEXwD`)**을 기본 성우, **소라 (`Sora`)**를 2번 보조 성우로 정식 연동(기존 Gemini 5종 자동 폴백 유지, API 키는 로컬 `data/` 전용·GitHub 미포함).
+    - 늘어짐 방지 경쾌 튜닝(`stability: 0.32`, 네이티브 `speed` + 48kHz 미세 `atempo 1.06`, 문장 간 무음 압축 `stop_silence=0.11`, 밝은 보컬 EQ).
+  - **4. 5+1종 모션그래픽 풀세트 · 상품별 스마트 자동 매칭 · 사계절 디테일 콜아웃 · 대본 비문 차단 (`lib/motion-graphics.mjs`, `lib/video-renderer.mjs`, `lib/showhost-tts.mjs`)**:
+    - 본문 자막 + 30fps 디테일 콜아웃 + 엔딩을 5+1종 스타일(`에디토리얼 / 럭셔리 세리프 / 액티브 팝 / 미니멀 아뜰리에 / 패션 필름 / 스페셜 딜`)로 통일하고, 상품명·소재·카테고리 기반 자동 맞춤 매칭(`recommendMotionStylePool`) 구현 및 5종 프레임 육안 검수·밝은 원단 대비 보정 완료.
+    - 사계절 전 상품 확인 팩트 기반 디테일 콜아웃(`buildSmartDetailCallouts`: 기모 안감·린넨·냉감·옥스포드·밴딩·스판 등 거짓 정보 0%) 확장.
+    - 대본 관형사형+조사 비문(`자연스러운과`, `따뜻한까지` 등) 원천 차단(`ADNOMINAL_END_RE`, `hasLegacyScriptDefect`) 및 소구점 2~3개 보존 24~28초(음성 20~24초) 골든타임 적용.
+
 ## 3. 다음 할 일 (인수인계)
 1. **엔딩 카드 모델 배경 좌·우 여백 미세 톤 보정 여부 결정**:
    - `116956` 기준 모델 전신 3:4 사진(`740×945`)을 중앙 윈도우(`1080×1046`)에 `contain` 배치할 때, 사진 좌·우 끝 약 `100px` 확장 영역과 사진 안쪽 스튜디오 그라데이션 사이에 옅은 회색 경계선이 남는 경우 처리(배경 밝기 미세 보정 또는 딥 블랙 프레임 전환) 선택.

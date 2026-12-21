@@ -22,11 +22,16 @@ import {
   pickDynamicPhotoTransition,
 } from '../lib/photo-cinema-engine.mjs';
 
-test('여성 쇼호스트 기본 설정은 Aoede · 1.12x이며 5선 목록을 제공한다', () => {
-  assert.equal(DEFAULT_SHOWHOST_VOICE, 'Aoede');
+test('여성 쇼호스트 기본 설정은 안나 김(Eleven v4 Turbo) · 1.12x이며 7선 목록(ElevenLabs 2 + Gemini 5)을 제공한다', () => {
+  assert.equal(DEFAULT_SHOWHOST_VOICE, 'AnnaKim');
   assert.equal(DEFAULT_SHOWHOST_SPEED, 1.12);
-  assert.equal(SHOWHOST_VOICES.length, 5);
-  assert.equal(getShowhostVoiceSpec('Aoede').id, 'Aoede');
+  assert.equal(SHOWHOST_VOICES.length, 7);
+  const anna = getShowhostVoiceSpec('AnnaKim');
+  assert.equal(anna.id, 'AnnaKim');
+  assert.equal(anna.provider, 'elevenlabs');
+  assert.equal(anna.elevenVoiceId, 'uyVNoMrnUku1dZyVEXwD');
+  assert.equal(getShowhostVoiceSpec('Sora').provider, 'elevenlabs');
+  assert.equal(getShowhostVoiceSpec('Aoede').provider, 'gemini');
   assert.equal(normalizeShowhostSpeed(1.12), 1.12);
   assert.equal(normalizeShowhostSpeed(99), 1.3);
 });
@@ -121,7 +126,7 @@ test('역동 사진 시네마 무빙·컬러 와이프 전환·음성 타임라�
   assert.match(exprMacro.z, /0\.18/);
 
   const tColorChange = pickDynamicPhotoTransition({asset: {colorName: '블랙'}}, {asset: {colorName: '네이비'}}, 0, false);
-  assert.equal(tColorChange, 'wipeleft');
+  assert.equal(tColorChange, 'dissolve');
   const tEnding = pickDynamicPhotoTransition({asset: {colorName: '블랙'}}, {asset: {colorName: '네이비'}}, 1, true);
   assert.equal(tEnding, 'fade');
 
@@ -136,39 +141,57 @@ test('역동 사진 시네마 무빙·컬러 와이프 전환·음성 타임라�
 });
 
 import {buildVids8sStylePrompt, DEFAULT_VIDS_DURATION_SEC} from '../lib/vids-ego.mjs';
-import {buildAutoClipPlan} from '../lib/video-renderer.mjs';
+import {buildAutoClipPlan, buildSmartDetailCallouts} from '../lib/video-renderer.mjs';
 
-test('Google Vids 8초 스타일 프롬프트는 의류 구분별 움직임과 원본 보존 원칙을 포함한다', () => {
-  assert.equal(DEFAULT_VIDS_DURATION_SEC, 8);
+test('Google Vids 10초 스타일 프롬프트는 의류 구분별 움직임과 원본 보존 원칙을 포함한다', () => {
+  assert.equal(DEFAULT_VIDS_DURATION_SEC, 10);
   const pTop = buildVids8sStylePrompt({facts: {headline: '캐시미어 니트'}, garmentCategory: 'top'});
   const pBot = buildVids8sStylePrompt({facts: {headline: '와이드 슬랙스'}, garmentCategory: 'bottom'});
-  assert.match(pTop, /8-second/i);
+  assert.match(pTop, /10-second/i);
   assert.match(pTop, /strictly preserve 100% of the exact original garment/i);
   assert.match(pBot, /FULL TROUSER VIEW/i);
 });
 
-test('20초 하이브리드 타임라인: 초반 8초 Vids(1.0x) + 후반 착장 사진 + 엔딩 = 약 20초 구성', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'giordano-vids20s-'));
+test('10초 Vids 3토막 교차편집(Intercut) 타임라인: 영상 3분할 + 착장 사진 교차 배치 및 2토막 자동 분기', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'giordano-vids10s-'));
   try {
-    const fakeVid = path.join(tmpDir, 'vids8s.mp4');
+    const fakeVid = path.join(tmpDir, 'vids10s.mp4');
     const fakeImg1 = path.join(tmpDir, 'a1.jpg');
     const fakeImg2 = path.join(tmpDir, 'a2.jpg');
     const fakeImg3 = path.join(tmpDir, 'a3.jpg');
     for (const f of [fakeVid, fakeImg1, fakeImg2, fakeImg3]) fs.writeFileSync(f, 'x');
 
-    const plan = buildAutoClipPlan(
+    // 사진 3장 + 10초 Vids -> 3토막 교차편집
+    const plan3 = buildAutoClipPlan(
       [
         {id: 'i1', kind: 'official', mediaType: 'image', filePath: fakeImg1, enabled: true},
-        {id: 'v1', kind: 'vids', mediaType: 'video', filePath: fakeVid, sourceDurationSec: 8, durationSec: 8, preferredSpeed: 1.0, enabled: true},
+        {id: 'v1', kind: 'vids', mediaType: 'video', filePath: fakeVid, sourceDurationSec: 10, durationSec: 10, preferredSpeed: 1.0, enabled: true},
         {id: 'i2', kind: 'mannequin', mediaType: 'image', filePath: fakeImg2, enabled: true},
         {id: 'i3', kind: 'official', mediaType: 'image', filePath: fakeImg3, enabled: true},
       ],
-      {targetDurationSec: 20.0, videoSpeed: 1.3, includeEnding: true, includeSplitShowcase: true}
+      {targetDurationSec: 22.0, videoSpeed: 1.3, includeEnding: true, includeSplitShowcase: true}
     );
-    assert.equal(plan.clips[0].asset.kind, 'vids');
-    assert.equal(plan.clips[0].speed, 1.0);
-    assert.equal(plan.clips[0].duration, 8);
-    assert.ok(plan.totalSec >= 15 && plan.totalSec <= 21);
+    const vidsChunks3 = plan3.clips.filter(c => c.asset.kind === 'vids');
+    assert.equal(vidsChunks3.length, 3, '사진 3장 + 10초 영상은 3토막으로 분할되어야 합니다');
+    assert.deepEqual(plan3.clips.map(c => c.asset.kind), ['vids', 'mannequin', 'vids', 'official', 'vids', 'official']);
+    assert.equal(vidsChunks3[0].start, 0);
+    assert.ok(vidsChunks3[1].start > 2.5 && vidsChunks3[2].start > 5.5);
+    const sumDur3 = Number(vidsChunks3.reduce((a, c) => a + c.duration, 0).toFixed(2));
+    assert.equal(sumDur3, 10);
+    assert.ok(plan3.totalSec >= 18 && plan3.totalSec <= 25);
+
+    // 사진 2장 + 10초 Vids -> 2토막 교차편집
+    const plan2 = buildAutoClipPlan(
+      [
+        {id: 'v1', kind: 'vids', mediaType: 'video', filePath: fakeVid, sourceDurationSec: 10, durationSec: 10, preferredSpeed: 1.0, enabled: true},
+        {id: 'i2', kind: 'mannequin', mediaType: 'image', filePath: fakeImg2, enabled: true},
+        {id: 'i3', kind: 'official', mediaType: 'image', filePath: fakeImg3, enabled: true},
+      ],
+      {targetDurationSec: 22.0, includeEnding: true}
+    );
+    const vidsChunks2 = plan2.clips.filter(c => c.asset.kind === 'vids');
+    assert.equal(vidsChunks2.length, 2, '사진 2장 + 10초 영상은 2토막으로 분할되어야 합니다');
+    assert.deepEqual(plan2.clips.map(c => c.asset.kind), ['vids', 'mannequin', 'vids', 'official']);
   } finally {
     fs.rmSync(tmpDir, {recursive: true, force: true});
   }
@@ -182,6 +205,7 @@ import {
 } from '../lib/showhost-tts.mjs';
 import {
   DEAL_MOTION_STYLE_ID,
+  recommendMotionStylePool,
   REGULAR_MOTION_STYLE_IDS,
   resolveMotionStyle,
 } from '../lib/motion-graphics.mjs';
@@ -219,7 +243,53 @@ test('116955 장문 개조식 소구점에서도 중복·비문(허리 허리, �
   assert.ok(res.fullText.length <= 230, `로컬 대본이 너무 깁니다: ${res.fullText.length}자`);
   assert.equal(hasLegacyScriptDefect('안감 기모에 허리 허리 끈까지.'), true);
   assert.equal(hasLegacyScriptDefect('부드러운 촉감과 따뜻하고까지 챙겼어요.'), true);
+  assert.equal(hasLegacyScriptDefect('신축성과 자연스러운과 코듀로이 소재의 부드럽고 따뜻한까지 편안하게 챙겼어요.'), true);
   assert.equal(hasLegacyScriptDefect(res.fullText), false);
+
+  // 116930 실전 비문 재발 방지 검증 (관형사형 어미 + 조사 중복 차단)
+  const res116930 = buildShowhostScript({
+    headline: '코듀로이 본딩 후리스 와이드 이지 팬츠',
+    priceDisplayMode: 'hide',
+    sellingPoints: [
+      '14골 코듀로이와 이면 신축성',
+      '신축성과 자연스러운 실루엣이 돋보이는 와이드 핏',
+      '코듀로이 소재의 부드럽고 따뜻한 후리스 본딩 안감',
+    ],
+    colors: [{name: '블랙'}, {name: '브라운'}, {name: '아이보리'}, {name: '카키'}],
+  });
+  assert.equal(hasLegacyScriptDefect(res116930.fullText), false);
+  assert.doesNotMatch(res116930.fullText, /자연스러운과|따뜻한까지/);
+});
+
+test('사계절 전 상품 디테일 콜아웃(buildSmartDetailCallouts): 확인된 팩트만 사용해 시즌별 라벨을 자동 생성한다', () => {
+  // 1) 겨울 코듀로이 + 후리스 기모
+  const winter = buildSmartDetailCallouts({
+    headline: '코듀로이 본딩 후리스 와이드 이지 팬츠',
+    material: '레이온 60%, 폴리에스터 37%',
+  });
+  assert.equal(winter.length, 2);
+  assert.equal(winter[0].tag, 'OUTER FABRIC');
+  assert.equal(winter[1].tag, 'WARM LINING');
+
+  // 2) 여름 린넨 + 허리 밴딩 (기모/보온 문구 0% 혼입 검증)
+  const summer = buildSmartDetailCallouts({
+    headline: '린넨 블렌드 이지 와이드 팬츠',
+    material: '린넨 55%, 면 45%',
+    sellingPoints: ['허리 밴딩과 끈 조절로 편안한 착용감'],
+  });
+  assert.equal(summer.length, 2);
+  assert.equal(summer[0].tag, 'COOL FABRIC');
+  assert.equal(summer[1].tag, 'WAIST DETAIL');
+  assert.doesNotMatch(JSON.stringify(summer), /기모|후리스|보온/);
+
+  // 3) 봄·가을 옥스포드 셔츠 + 신축성 스판
+  const spring = buildSmartDetailCallouts({
+    headline: '옥스포드 스판 레귤러 셔츠',
+    material: '면 98%, 폴리우레탄 2%',
+  });
+  assert.equal(spring.length, 2);
+  assert.equal(spring[0].tag, 'OXFORD WEAVE');
+  assert.equal(spring[1].tag, 'STRETCH FIT');
 });
 
 test('주 7일 배송 변주 3 CTA 및 사후 팩트 가드가 정상 동작한다', () => {
@@ -250,9 +320,21 @@ test('6종 모션그래픽 자동 배정: 행사 상품은 special-deal 전용, 
     assert.ok(REGULAR_MOTION_STYLE_IDS.includes(regRes.styleId));
     assert.notEqual(regRes.styleId, 'editorial-mag');
   }
+
+  // 상품 분위기별 스마트 자동 매칭 검증
+  assert.deepEqual(recommendMotionStylePool({headline: '캐시미어 블렌드 코트'}).pool, ['luxury-serif', 'minimal-atelier']);
+  assert.deepEqual(recommendMotionStylePool({headline: '기모 헤비웨이트 후드티'}).pool, ['active-pop', 'film-studio']);
+  assert.deepEqual(recommendMotionStylePool({headline: '코듀로이 본딩 후리스 와이드 팬츠'}).pool, ['editorial-mag', 'film-studio']);
+  assert.deepEqual(recommendMotionStylePool({headline: '옥스포드 레귤러 셔츠'}).pool, ['minimal-atelier', 'editorial-mag']);
+  const smartCoat = resolveMotionStyle({
+    requestedStyle: 'auto-random',
+    facts: {headline: '울 캐시미어 슬랙스', priceDisplayMode: 'hide'},
+    lastRandomStyle: 'minimal-atelier',
+  });
+  assert.equal(smartCoat.styleId, 'luxury-serif');
 });
 
-test('4막 확정 순서: 초반 8초 Vids -> 중반 매장 실물 사진(최우선) -> 막판 공식 메인 모델 착용 컷', () => {
+test('교차편집 확정 우선순위: Vids 3토막 사이에 매장 실물 사진 최우선 배치 + 막판 공식 메인 모델 착용 컷', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'giordano-4act-'));
   try {
     const fVid = path.join(tmpDir, 'v.mp4');
@@ -266,17 +348,14 @@ test('4막 확정 순서: 초반 8초 Vids -> 중반 매장 실물 사진(최우
       [
         {id: 'o1', kind: 'official', mediaType: 'image', filePath: fOff1, enabled: true},
         {id: 'o2', kind: 'official', mediaType: 'image', filePath: fOff2, enabled: true},
-        {id: 'v1', kind: 'vids', mediaType: 'video', filePath: fVid, sourceDurationSec: 8, durationSec: 8, preferredSpeed: 1.0, enabled: true},
+        {id: 'v1', kind: 'vids', mediaType: 'video', filePath: fVid, sourceDurationSec: 10, durationSec: 10, preferredSpeed: 1.0, enabled: true},
         {id: 'm1', kind: 'mannequin', mediaType: 'image', filePath: fMan1, enabled: true},
         {id: 'm2', kind: 'mannequin', mediaType: 'image', filePath: fMan2, enabled: true},
       ],
       {targetDurationSec: 25.0, includeEnding: true}
     );
     const kinds = plan.clips.map(c => c.asset.kind);
-    assert.equal(kinds[0], 'vids');
-    assert.equal(kinds[1], 'mannequin');
-    assert.equal(kinds[2], 'mannequin');
-    assert.equal(kinds[kinds.length - 1], 'official');
+    assert.deepEqual(kinds, ['vids', 'mannequin', 'vids', 'mannequin', 'vids', 'official', 'official']);
   } finally {
     fs.rmSync(tmpDir, {recursive: true, force: true});
   }

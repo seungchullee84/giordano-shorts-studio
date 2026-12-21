@@ -42,6 +42,7 @@ import {prebakeFastTrackAssets, prebakeVidsHybridAssets, probeMedia, renderShort
 import {MOTION_STYLE_PRESETS, REGULAR_BBC_PALETTE_IDS, REGULAR_MOTION_STYLE_IDS} from './lib/motion-graphics.mjs';
 import {
   buildShowhostScript,
+  computeShowhostVoiceSignature,
   DEFAULT_SHOWHOST_SPEED,
   DEFAULT_SHOWHOST_VOICE,
   generateShowhostScriptWithGemini,
@@ -50,6 +51,7 @@ import {
   normalizeShowhostSpeed,
   synthesizeShowhostAudio,
 } from './lib/showhost-tts.mjs';
+import {cleanupWorkspaceStorage, prunePreviewDir} from './lib/workspace-cleanup.mjs';
 import {generateHookMentions} from './lib/hook-generator.mjs';
 import {buildTrendStrategy} from './lib/trend-engine.mjs';
 import {
@@ -239,6 +241,9 @@ function loadPersistedSession() {
     const savedCache = saved.render?.lastOutput?.fastTrackCache;
     merged.fastTrackCache = (savedCache && typeof savedCache === 'object' && savedCache.dir && fs.existsSync(savedCache.dir))
       ? savedCache
+      : null;
+    merged.lastShowhostPreview = (saved.lastShowhostPreview?.wavPath && fs.existsSync(saved.lastShowhostPreview.wavPath))
+      ? saved.lastShowhostPreview
       : null;
     merged.publishRemote = {
       ...base.publishRemote,
@@ -651,6 +656,42 @@ async function resolveEffectiveBgmPath() {
   return null;
 }
 
+function getReusablePreviewShowhostResult({
+  scriptText = '',
+  voice = DEFAULT_SHOWHOST_VOICE,
+  speed = DEFAULT_SHOWHOST_SPEED,
+} = {}) {
+  const prev = session.lastShowhostPreview;
+  if (!prev?.sig || !prev?.wavPath || !fs.existsSync(prev.wavPath)) return null;
+  const targetSig = computeShowhostVoiceSignature({scriptText, voice, speed});
+  if (!targetSig || targetSig !== prev.sig) return null;
+  return {
+    wavPath: prev.wavPath,
+    voice: prev.voice,
+    voiceName: prev.voiceName,
+    speed: prev.speed,
+    durationSec: prev.durationSec,
+    lines: Array.isArray(prev.lines) ? prev.lines : [],
+    lineTimings: Array.isArray(prev.lineTimings) ? prev.lineTimings : [],
+  };
+}
+
+function runAutoWorkspaceCleanup({pruneActiveSources = false, silent = false} = {}) {
+  const isBusy = Boolean(session.render?.busy || session.flow?.busy || batchQueue.busy);
+  const res = cleanupWorkspaceStorage({
+    rootDir: root,
+    workspacesDir,
+    outputsDir,
+    session,
+    isBusy,
+    pruneActiveSources,
+  });
+  if (!silent && !res.skipped && (res.removedDirs > 0 || res.removedFiles > 0)) {
+    addLog(`🧹 자동 용량 정리: 임시 파일 ${res.removedDirs + res.removedFiles}건 삭제 (${res.freedMB}MB 확보)`);
+  }
+  return res;
+}
+
 const batchQueue = {
   busy: false,
   stopRequested: false,
@@ -711,13 +752,13 @@ async function runBatchQueueWorker(activePort) {
           throw new Error(loadJson.error || `품번 불러오기 실패 (${loadRes.status})`);
         }
         item.name = session.product?.name || session.facts?.headline || item.style;
-        item.message = batchQueue.mode === 'photos-only' ? '사진 전용 숏츠 제작 중…' : 'Google Vids 8초 + 최종 합성 중…';
+        item.message = batchQueue.mode === 'photos-only' ? '사진 전용 숏츠 제작 중…' : 'Google Vids 10초(교차편집) + 최종 합성 중…';
 
         const prevFilename = session.render?.lastOutput?.filename || '';
         const genUrl = batchQueue.mode === 'photos-only' ? `${baseUrl}/api/render` : `${baseUrl}/api/vids/generate-8s`;
         const genBody = batchQueue.mode === 'photos-only'
           ? {photosOnly: true, dynamicPhotoCinema: true}
-          : {durationSec: 8, autoChainRender: true};
+          : {durationSec: 10, autoChainRender: true};
 
         const genRes = await fetch(genUrl, {
           method: 'POST',
@@ -1001,7 +1042,10 @@ const server = http.createServer(async (req, res) => {
       const prevStyle = String(session.facts?.style || '').trim();
       const nextStyle = String(loaded.product?.style || '').trim();
       const isSameStyle = Boolean(prevStyle && nextStyle && prevStyle === nextStyle);
-      if (!isSameStyle) session.fastTrackCache = null;
+      if (!isSameStyle) {
+        session.fastTrackCache = null;
+        session.lastShowhostPreview = null;
+      }
       const manualAssets = isSameStyle
         ? session.assets.filter(
           a => a.kind !== 'official' && a.kind !== 'flow' && a.kind !== 'split-color'
@@ -1145,6 +1189,11 @@ const server = http.createServer(async (req, res) => {
       }).catch(() => buildShowhostScript(session.facts, {includeSevenDayShipping: session.options?.includeSevenDayShipping !== false}));
       session.options.showhostScript = autoSh.fullText;
       saveSessionState();
+      if (!isSameStyle) {
+        try {
+          runAutoWorkspaceCleanup({pruneActiveSources: true});
+        } catch {}
+      }
 
       return sendJson(res, 200, await buildClientState());
     }
@@ -1623,7 +1672,7 @@ const server = http.createServer(async (req, res) => {
         throw new Error('선택한 [★ 시작] 사진이 모델 없는 단품 컷입니다. 실제 모델 착장 사진을 [★ 시작]으로 지정해 주세요.');
       }
 
-      const durSec = Math.max(4, Math.min(12, Math.round(Number(body.durationSec ?? 8))));
+      const durSec = Math.max(4, Math.min(12, Math.round(Number(body.durationSec ?? 10))));
       const autoChain = body.autoChainRender !== undefined ? Boolean(body.autoChainRender) : Boolean(session.flow.autoChainRender);
       const upscale1080p = Boolean(body.upscale1080p);
       session.flow.autoChainRender = autoChain;
@@ -1648,13 +1697,14 @@ const server = http.createServer(async (req, res) => {
       if (pickedVidsPreset.isAuto) {
         session.options.lastRandomVidsPreset = pickedVidsPreset.id;
       }
-      addLog(`🎬 Google Vids 8초 구도 선택: [${pickedVidsPreset.label}] (${resolvedCat})`);
+      addLog(`🎬 Google Vids ${durSec}초 구도 선택: [${pickedVidsPreset.label}] (${resolvedCat})`);
       const promptEn = buildVids8sStylePrompt({
         product: session.product || {},
         facts: session.facts || {},
         garmentCategory: resolvedCat,
         motionPresetId: pickedVidsPreset.id,
         customDirection: session.flow.customDirection || '',
+        durationSec: durSec,
       });
 
       // 🎨 타 컬러 자동 확보: 대표 1컬러만 선택된 상태여도 나머지 공식 컬러(최대 8종)를 자동 확보해
@@ -1714,6 +1764,11 @@ const server = http.createServer(async (req, res) => {
         storeName: pubSettingsForVids.storeName,
       };
       const prebakePhotoLineup = buildVidsPhotoLineup(session.assets);
+      const reusableVidsPreview = getReusablePreviewShowhostResult({
+        scriptText: session.options.showhostScript || '',
+        voice: session.options.showhostVoice || DEFAULT_SHOWHOST_VOICE,
+        speed: session.options.showhostSpeed ?? DEFAULT_SHOWHOST_SPEED,
+      });
       const vidsPrebakePromise = autoChain
         ? prebakeVidsHybridAssets({
           assets: prebakePhotoLineup,
@@ -1724,6 +1779,7 @@ const server = http.createServer(async (req, res) => {
             targetDurationSec: 25.0,
             dynamicPhotoCinema: true,
             builtinBgm: preBgmChoice.builtinBgm,
+            prebakedShowhostResult: reusableVidsPreview,
           },
           bgmPath: preBgmChoice.bgmPath,
           prebakeDir: vidsPrebakeDir,
@@ -2366,13 +2422,46 @@ const server = http.createServer(async (req, res) => {
       const hasVidsInActive = activeAssets.some(a => a.kind === 'vids');
       if (hasVidsInActive && renderSplitPool.length >= 2 && session.selectedColorTag) {
         const vidsOnly = activeAssets.filter(a => a.mediaType === 'video');
-        const mannequinsOnly = activeAssets.filter(a => a.kind === 'mannequin' && a.mediaType === 'image');
+        const userAndMannequinImgs = activeAssets.filter(
+          a => a.mediaType === 'image' && (a.kind === 'mannequin' || a.kind === 'upload' || a.kind === 'manual')
+        );
+        // 대표 컬러의 옆모습·뒷모습 멀티 구도(1번 대표 시작컷 제외)도 버리지 않고 최대 2장 유지!
+        const heroId = session.flow?.heroAssetId || '';
+        const officialAnglePool = activeAssets.filter(
+          a => a.mediaType === 'image' && a.kind === 'official' && a.id !== heroId && !/-1$/.test(String(a.id || ''))
+        );
+        const angleCuts = [];
+        if (officialAnglePool.length >= 2) {
+          // 보통 공식몰 구도 3(인덱스 1) = 옆모습, 구도 4(인덱스 2) = 뒷모습 우선 선택
+          const sideCandidate = officialAnglePool[1] || officialAnglePool[0];
+          const backCandidate = officialAnglePool[2] || officialAnglePool[1] || null;
+          if (sideCandidate) {
+            angleCuts.push({
+              ...sideCandidate,
+              isAngleCut: true,
+              colorName: sideCandidate.colorName && !/옆|측면/.test(sideCandidate.colorName)
+                ? `${String(sideCandidate.colorName).replace(/\([^)]*\)/g, '').trim()} · 옆면`
+                : (sideCandidate.colorName || '옆면 핏'),
+            });
+          }
+          if (backCandidate && backCandidate.id !== sideCandidate?.id) {
+            angleCuts.push({
+              ...backCandidate,
+              isAngleCut: true,
+              colorName: backCandidate.colorName && !/뒤|후면/.test(backCandidate.colorName)
+                ? `${String(backCandidate.colorName).replace(/\([^)]*\)/g, '').trim()} · 뒷면`
+                : (backCandidate.colorName || '뒷면 실루엣'),
+            });
+          }
+        } else if (officialAnglePool.length === 1) {
+          angleCuts.push({...officialAnglePool[0], isAngleCut: true});
+        }
         const otherColorCuts = renderSplitPool
           .filter(a => a.kind === 'split-color' && String(a.colorTag || '') !== String(session.selectedColorTag))
-          .slice(0, mannequinsOnly.length > 0 ? 2 : 3)
-          .map((a, idx) => ({...a, id: `render-other-${a.colorTag || idx + 1}`, kind: 'official', mediaType: 'image', enabled: true, durationSec: 2.6}));
-        if (otherColorCuts.length) {
-          activeAssets = [...vidsOnly, ...mannequinsOnly, ...otherColorCuts];
+          .slice(0, 2)
+          .map((a, idx) => ({...a, id: `render-other-${a.colorTag || idx + 1}`, kind: 'official', mediaType: 'image', enabled: true, durationSec: 1.7}));
+        if (otherColorCuts.length || angleCuts.length) {
+          activeAssets = [...vidsOnly, ...angleCuts, ...userAndMannequinImgs, ...otherColorCuts];
         }
       }
 
@@ -2388,14 +2477,27 @@ const server = http.createServer(async (req, res) => {
       const preserveBgmId = fastRecompose ? (baseFastTrackCache?.builtinBgm || '') : '';
       const bgmChoice = await resolveBgmForRender({preserveBgmId});
       // 사용자가 대본을 수정했거나 초고속 재합성 모드면 이전 성우 WAV 캐시만 무효화하고 영상·사진·4분할·엔딩 캐시는 100% 재사용!
-      const effectivePrebaked = baseFastTrackCache ? {...baseFastTrackCache} : null;
-      if (effectivePrebaked?.showhostResult) {
+      // 단, 방금 [▶ 듣기] 미리듣기로 생성해 둔 동일 대본·성우·속도 WAV가 있으면 15초 중복 TTS 없이 즉시 재사용!
+      const effectivePrebaked = baseFastTrackCache ? {...baseFastTrackCache} : {};
+      if (effectivePrebaked.showhostResult) {
         const prevScriptNorm = (effectivePrebaked.showhostResult.lines || []).join('\n').trim();
         const curScriptNorm = String(session.options.showhostScript || '').trim();
         if (fastRecompose || (curScriptNorm && curScriptNorm !== prevScriptNorm)) {
           effectivePrebaked.showhostResult = null;
         }
       }
+      if (!effectivePrebaked.showhostResult && session.options.showhostEnabled !== false) {
+        const reusablePreview = getReusablePreviewShowhostResult({
+          scriptText: session.options.showhostScript || '',
+          voice: session.options.showhostVoice || DEFAULT_SHOWHOST_VOICE,
+          speed: session.options.showhostSpeed ?? DEFAULT_SHOWHOST_SPEED,
+        });
+        if (reusablePreview) {
+          effectivePrebaked.showhostResult = reusablePreview;
+          addLog(`⚡ 미리듣기에서 생성한 쇼호스트 음성(${reusablePreview.durationSec}초)을 즉시 재사용합니다.`);
+        }
+      }
+      const prebakedPayload = Object.keys(effectivePrebaked).length ? effectivePrebaked : null;
       const effectiveMotionStyle = (fastRecompose && (!session.options.motionStyle || session.options.motionStyle === 'auto-random') && session.render?.lastOutput?.motionStyleId)
         ? session.render.lastOutput.motionStyleId
         : session.options.motionStyle;
@@ -2414,7 +2516,7 @@ const server = http.createServer(async (req, res) => {
         workDir: renderWorkDir,
         outputsDir,
         logoPath,
-        prebaked: effectivePrebaked,
+        prebaked: prebakedPayload,
         cacheDir: renderCacheDir,
         onProgress: (stage, progress) => {
           session.render.stage = stage;
@@ -2480,7 +2582,19 @@ const server = http.createServer(async (req, res) => {
       session.options.showhostVoice = voice;
       session.options.showhostSpeed = speed;
       session.options.showhostScript = scriptText;
-      saveSessionState();
+
+      const reusable = getReusablePreviewShowhostResult({scriptText, voice, speed});
+      if (reusable) {
+        saveSessionState();
+        addLog(`⚡ 기존 쇼호스트 미리듣기 즉시 재생 (${reusable.voiceName || voice} · ${speed}x · ${reusable.durationSec}초)`);
+        return sendJson(res, 200, {
+          audioUrl: toMediaUrl(reusable.wavPath),
+          durationSec: reusable.durationSec,
+          voice: reusable.voice,
+          speed: reusable.speed,
+          reused: true,
+        });
+      }
 
       const previewDir = path.join(session.dir, 'showhost-preview');
       await mkdir(previewDir, {recursive: true});
@@ -2492,12 +2606,24 @@ const server = http.createServer(async (req, res) => {
         outWavPath,
         workDir: previewDir,
       });
+      const sig = computeShowhostVoiceSignature({scriptText, voice: ttsRes.voice, speed: ttsRes.speed});
+      session.lastShowhostPreview = {
+        sig,
+        ...ttsRes,
+        createdAt: Date.now(),
+      };
+      saveSessionState();
+      prunePreviewDir(previewDir, {
+        keepMax: 2,
+        protectedPaths: new Set([path.resolve(ttsRes.wavPath).toLowerCase()]),
+      });
       addLog(`🎙 쇼호스트 미리듣기 생성 완료 (${ttsRes.voiceName || voice} · ${speed}x · ${ttsRes.durationSec}초)`);
       return sendJson(res, 200, {
         audioUrl: toMediaUrl(ttsRes.wavPath),
         durationSec: ttsRes.durationSec,
         voice: ttsRes.voice,
         speed: ttsRes.speed,
+        reused: false,
       });
     }
 
@@ -2782,6 +2908,12 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, await buildClientState());
     }
 
+    if (req.method === 'POST' && url.pathname === '/api/cleanup') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const result = runAutoWorkspaceCleanup({pruneActiveSources: Boolean(body.pruneActiveSources)});
+      return sendJson(res, 200, result);
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/reset') {
       if (batchQueue.busy || session.render.busy || session.flow.busy) {
         throw new Error('영상 제작 또는 연속 예약 작업 중에는 초기화할 수 없습니다.');
@@ -2829,6 +2961,14 @@ server.listen(requestedPort, '0.0.0.0', () => {
     const child = spawn('cmd.exe', ['/c', 'start', '', openUrl], {windowsHide: true, stdio: 'ignore'});
     child.on('error', () => {});
   }
+  const startupCleanupTimer = setTimeout(() => {
+    try { runAutoWorkspaceCleanup({silent: false}); } catch {}
+  }, 30 * 1000);
+  if (startupCleanupTimer.unref) startupCleanupTimer.unref();
+  const periodicCleanupTimer = setInterval(() => {
+    try { runAutoWorkspaceCleanup({silent: false}); } catch {}
+  }, 2 * 60 * 60 * 1000);
+  if (periodicCleanupTimer.unref) periodicCleanupTimer.unref();
 });
 
 process.on('unhandledRejection', (reason) => {

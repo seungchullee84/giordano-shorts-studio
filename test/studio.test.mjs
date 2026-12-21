@@ -8,7 +8,9 @@ import {extractFactualSellingPoints, koreanizeApparelCopy, loadProductByInput, p
 import {loadLocalMannequinAndVideos} from '../lib/local-mannequin-loader.mjs';
 import {createOfficialCutout} from '../lib/cutout.mjs';
 import {FLOW_PRESETS, buildFlowPrompt, classifyGarmentCategory, estimateFlowCredits, prepareFlowReferenceImage} from '../lib/flow-engine.mjs';
-import {buildAutoClipPlan, probeMedia, renderShortsVideo} from '../lib/video-renderer.mjs';
+import {buildAutoClipPlan, buildShortsOutputFilename, probeMedia, renderShortsVideo} from '../lib/video-renderer.mjs';
+import {computeShowhostVoiceSignature} from '../lib/showhost-tts.mjs';
+import {cleanupWorkspaceStorage, prunePreviewDir} from '../lib/workspace-cleanup.mjs';
 import {findDesktopPhotoRoot, findDesktopVideoRoot, findFFmpegTools} from '../lib/runtime.mjs';
 
 test('품번 및 공식몰 주소 검증', () => {
@@ -220,5 +222,139 @@ test('공식몰 로컬 무료 누끼 + 9:16 준비 + 실제 FFmpeg 숏츠 렌더
     assert.ok(probed.duration >= 7, `출력 영상 길이가 정상이어야 합니다 (실제: ${probed.duration}초)`);
   } finally {
     fs.rmSync(tmpDir, {recursive: true, force: true});
+  }
+});
+
+
+test('다중 품번 연속 큐(batchQueue) 페이로드·충돌 방어 및 fastRecompose 캐시 복원 회귀 검증', () => {
+  const serverSrc = fs.readFileSync(path.resolve('server.mjs'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.resolve('public', 'index.html'), 'utf8');
+  const appSrc = fs.readFileSync(path.resolve('public', 'app.js'), 'utf8');
+
+  // 1) 배치 워커가 /api/load-product에 input 필드로 전송하고, 서버가 input/query 둘 다 허용하며 워커 헤더로 충돌 차단
+  assert.match(serverSrc, /body:\s*JSON\.stringify\(\{input:\s*item\.style\}\)/);
+  assert.match(serverSrc, /const rawInput = body\.input \?\? body\.query \?\? ''/);
+  assert.match(serverSrc, /x-batch-worker/);
+  assert.match(serverSrc, /if \(batchQueue\.busy \|\| session\.render\.busy \|\| session\.flow\.busy\)/);
+
+  // 2) 서버 재시작/재합성 시 lastOutput.fastTrackCache 복원 및 fastRecompose 모션·BGM 유지
+  assert.match(serverSrc, /const savedCache = saved\.render\?\.lastOutput\?\.fastTrackCache/);
+  assert.match(serverSrc, /const baseFastTrackCache = session\.fastTrackCache/);
+  assert.match(serverSrc, /const preserveBgmId = fastRecompose/);
+  assert.match(serverSrc, /const effectiveMotionStyle = \(fastRecompose/);
+
+  // 3) liveSnapImg 빈 src="" 깨진 이미지 요청 방지
+  assert.doesNotMatch(htmlSrc, /id="liveSnapImg"[^>]*\bsrc=""/);
+  assert.match(appSrc, /snapImg\.removeAttribute\('src'\)/);
+});
+
+
+test('미리듣기 성우 음성 시그니처(computeShowhostVoiceSignature) 동일·변경 판별 검증', () => {
+  const s1 = computeShowhostVoiceSignature({scriptText: '겨울 데일리 팬츠예요.\n\n허리 밴딩이 편해요.', voice: 'Aoede', speed: 1.12});
+  const s2 = computeShowhostVoiceSignature({scriptText: '  겨울   데일리 팬츠예요.\r\n허리 밴딩이 편해요.  ', voice: 'Aoede', speed: 1.12});
+  const s3 = computeShowhostVoiceSignature({scriptText: '겨울 데일리 팬츠예요.\n허리 밴딩이 편해요.', voice: 'Kore', speed: 1.12});
+  const s4 = computeShowhostVoiceSignature({scriptText: '겨울 데일리 팬츠예요.\n허리 밴딩이 편해요.', voice: 'Aoede', speed: 1.18});
+  assert.ok(s1.length >= 16);
+  assert.equal(s1, s2, '공백·줄바꿈 차이는 동일 대본으로 판정해야 합니다');
+  assert.notEqual(s1, s3, '성우가 다르면 시그니처가 달라야 합니다');
+  assert.notEqual(s1, s4, '배속이 다르면 시그니처가 달라야 합니다');
+});
+
+test('완성 파일명·커버명 캠페인 인물명([변우석]·[박현지]·문가영 등) 자동 제거 검증', () => {
+  const d = new Date(2026, 11, 21, 14, 45, 0);
+  const f1 = buildShortsOutputFilename({style: '026980', headline: '[변우석] 기모 테리 맨투맨', date: d});
+  const f2 = buildShortsOutputFilename({style: '326921', headline: '[박현지] 웜 립 터틀넥 긴팔티', date: d});
+  const f3 = buildShortsOutputFilename({style: '123456', headline: '문가영 캐시미어 블렌드 니트', date: d});
+  assert.equal(f1, '026980_기모_테리_맨투맨_20261221_144500.mp4');
+  assert.equal(f2, '326921_웜_립_터틀넥_긴팔티_20261221_144500.mp4');
+  assert.equal(f3, '123456_캐시미어_블렌드_니트_20261221_144500.mp4');
+  assert.doesNotMatch(f1 + f2 + f3, /변우석|박현지|문가영|\[|\]/);
+});
+
+test('자동 용량 정리(cleanupWorkspaceStorage): 작업 중 중단 · 참조 파일 100% 보호 · 미참조 임시파일 정리 검증', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'shorts-cleanup-test-'));
+  try {
+    const wsRoot = path.join(tmpRoot, 'workspaces');
+    const outRoot = path.join(tmpRoot, 'outputs');
+    const activeWs = path.join(wsRoot, 'job-active');
+    const oldWs = path.join(wsRoot, 'job-old');
+    const activeSrc = path.join(activeWs, 'sources');
+    const activePrev = path.join(activeWs, 'showhost-preview');
+    const keptVids = path.join(activeWs, 'vids-8s-current');
+    const stalePrebake = path.join(activeWs, 'vids-prebake-stale');
+    for (const d of [wsRoot, outRoot, activeWs, oldWs, activeSrc, activePrev, keptVids, stalePrebake]) {
+      fs.mkdirSync(d, {recursive: true});
+    }
+
+    const activeAsset = path.join(activeSrc, 'keep.jpg');
+    const staleAsset = path.join(activeSrc, 'old.jpg');
+    const activeVidsMp4 = path.join(keptVids, 'vids_8s_style.mp4');
+    const stalePrebakeFile = path.join(stalePrebake, 'cache.mp4');
+    const rawWav = path.join(activePrev, 'showhost-raw-1.wav');
+    const prevKeep = path.join(activePrev, 'preview-Aoede-new.wav');
+    const prevOld1 = path.join(activePrev, 'preview-Aoede-old1.wav');
+    const prevOld2 = path.join(activePrev, 'preview-Aoede-old2.wav');
+    const prevOld3 = path.join(activePrev, 'preview-Aoede-old3.wav');
+    const oldWsFile = path.join(oldWs, 'old.mp4');
+    for (const f of [activeAsset, staleAsset, activeVidsMp4, stalePrebakeFile, rawWav, prevKeep, prevOld1, prevOld2, prevOld3, oldWsFile]) {
+      fs.writeFileSync(f, Buffer.alloc(4096, 1));
+    }
+
+    // 오래된 mtime 설정 (5일 전)
+    const oldTime = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
+    fs.utimesSync(oldWs, oldTime, oldTime);
+    fs.utimesSync(prevOld1, oldTime, oldTime);
+
+    // outputs/에 12편 생성 (최신 10편 보존, 11·12번째 5일 전 파일만 정리)
+    let latestOutName = '';
+    for (let i = 1; i <= 12; i++) {
+      const name = `116930_test_${String(i).padStart(2, '0')}.mp4`;
+      const p = path.join(outRoot, name);
+      fs.writeFileSync(p, Buffer.alloc(2048, 2));
+      const t = i <= 2 ? oldTime : new Date(Date.now() - (12 - i) * 60000);
+      fs.utimesSync(p, t, t);
+      if (i === 12) latestOutName = name;
+    }
+
+    const mockSession = {
+      dir: activeWs,
+      assets: [{filePath: activeAsset}, {filePath: activeVidsMp4}],
+      lastShowhostPreview: {wavPath: prevKeep},
+      render: {lastOutput: {filename: latestOutName, outputPath: path.join(outRoot, latestOutName)}},
+    };
+
+    // 1) 작업 중이면 건너뜀
+    const busyRes = cleanupWorkspaceStorage({rootDir: tmpRoot, workspacesDir: wsRoot, outputsDir: outRoot, session: mockSession, isBusy: true});
+    assert.equal(busyRes.skipped, true);
+    assert.ok(fs.existsSync(stalePrebake));
+
+    // 2) 유휴 시 정리 실행
+    const res = cleanupWorkspaceStorage({
+      rootDir: tmpRoot,
+      workspacesDir: wsRoot,
+      outputsDir: outRoot,
+      session: mockSession,
+      isBusy: false,
+      pruneActiveSources: true,
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.skipped, false);
+    assert.ok(res.freedBytes > 0);
+
+    // 참조 중인 파일은 100% 보존
+    assert.ok(fs.existsSync(activeAsset), '현재 활성 asset 보존');
+    assert.ok(fs.existsSync(activeVidsMp4), '현재 활성 vids 폴더 보존');
+    assert.ok(fs.existsSync(prevKeep), '현재 미리듣기 WAV 보존');
+    assert.ok(fs.existsSync(path.join(outRoot, latestOutName)), '최신 완성 영상 보존');
+
+    // 미참조 임시·오래된 파일은 정리됨
+    assert.equal(fs.existsSync(stalePrebake), false, '미참조 vids-prebake 삭제');
+    assert.equal(fs.existsSync(staleAsset), false, '미참조 이전 source 삭제');
+    assert.equal(fs.existsSync(rawWav), false, 'showhost-raw 임시 WAV 삭제');
+    assert.equal(fs.existsSync(oldWs), false, '72시간 초과 구 워크스페이스 삭제');
+    assert.equal(fs.existsSync(path.join(outRoot, '116930_test_01.mp4')), false, '최신 10편 초과·72시간 초과 구 출력물 삭제');
+    assert.ok(fs.existsSync(path.join(outRoot, '116930_test_03.mp4')), '최신 10편 이내 출력물 보존');
+  } finally {
+    fs.rmSync(tmpRoot, {recursive: true, force: true});
   }
 });
