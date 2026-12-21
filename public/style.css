@@ -3012,6 +3012,38 @@ button:disabled {
   padding-top: 10px;
 }
 
+.pub-clip-meta-row.compact {
+  padding: 8px 12px;
+  gap: 10px;
+}
+
+.pub-cover-thumb-wrap.compact {
+  width: 34px;
+  height: 60px;
+}
+
+.pub-foot-bottom-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pub-foot-bottom-row .pub-studio-extra {
+  min-width: 240px;
+  margin-top: 0;
+}
+
+.pub-foot-bottom-row input {
+  width: 360px;
+  max-width: 100%;
+  padding: 7px 10px;
+  font-size: 12.5px;
+  border-radius: 9px;
+  border: 1px solid #d6cec2;
+}
+
 @media (max-width: 960px) {
   .pub-studio-grid,
   .pub-studio-extra-grid {

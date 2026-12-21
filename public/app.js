@@ -911,20 +911,20 @@ function updateShortsTitleCounter(val = '') {
   const el = $('pubStudioShortsTitleCount');
   if (!el) return;
   const len = String(val || '').length;
-  el.textContent = `(${len}자 / 55~65자 권장)`;
+  el.textContent = `${len}자`;
   el.style.color = len > 72 ? '#dc2626' : '#0d6832';
 }
 
 function syncPublishStudioModal(kit, settings = {}) {
   const st = appState?.facts?.style || '';
   if ($('pubStudioStyleTag')) {
-    $('pubStudioStyleTag').textContent = st ? `(품번 ${st} 자동 기억)` : '(품번별 자동 기억)';
+    $('pubStudioStyleTag').textContent = st ? `(${st})` : '';
   }
   const targetFilename = (previewOverride?.type === 'video' && previewOverride?.title && /\.mp4$/i.test(previewOverride.title))
     ? previewOverride.title
     : (appState?.render?.lastOutput?.filename || appState?.outputs?.[0]?.filename || '');
   if ($('pubStudioVideoBadge')) {
-    $('pubStudioVideoBadge').textContent = targetFilename ? `🎬 ${targetFilename}` : '완성된 영상 없음 (먼저 제작해 주세요)';
+    $('pubStudioVideoBadge').textContent = targetFilename || '영상 없음';
   }
 
   const urlInput = $('pubStudioUrlInput');
@@ -943,13 +943,13 @@ function syncPublishStudioModal(kit, settings = {}) {
   if (urlStatus) {
     if (kit?.usingProductUrl && kit?.productId) {
       urlStatus.className = 'pub-url-status-pill ok';
-      urlStatus.textContent = `✓ 상품번호 ${kit.productId} 확인됨 · 클립 쇼핑태그 자동 연결 + 쇼츠 링크 적용`;
+      urlStatus.textContent = `✓ #${kit.productId} 연결됨`;
     } else if (kit?.usingProductUrl) {
       urlStatus.className = 'pub-url-status-pill info';
-      urlStatus.textContent = '✓ 개별 상품 URL 저장됨 (유튜브·클립 본문 적용)';
+      urlStatus.textContent = '✓ URL 저장됨';
     } else {
       urlStatus.className = 'pub-url-status-pill warn';
-      urlStatus.textContent = '⚠ 개별 상품 URL 미입력 — 위 칸에 상품 주소를 붙여넣어 주세요';
+      urlStatus.textContent = 'URL 미입력';
     }
   }
 
@@ -1016,15 +1016,14 @@ function renderPublishRemoteStatus() {
     btn.textContent = busy ? '⏳ 전용 Chrome 자동 입력 중…' : '🚀 선택 플랫폼 동시 자동 준비';
   }
   for (const [id, idleText] of [
-    ['pubStudioRunClipBtn', '🟢 네이버 클립만 자동 준비'],
-    ['pubStudioRunYoutubeBtn', '🔴 유튜브 쇼츠만 자동 준비'],
-    ['pubStudioRunBothBtn', '🚀 네이버 클립 + 유튜브 쇼츠 동시 자동 준비'],
-    ['pubStudioRunReelsBtn', '🟣 릴스 자동 준비'],
+    ['pubStudioRunClipBtn', '클립 자동 준비'],
+    ['pubStudioRunYoutubeBtn', '쇼츠 자동 준비'],
+    ['pubStudioRunBothBtn', '클립 + 쇼츠 동시 준비'],
   ]) {
     const b = $(id);
     if (b) {
       b.disabled = busy;
-      b.textContent = busy ? '⏳ 전용 Chrome 자동 준비 중…' : idleText;
+      b.textContent = busy ? '준비 중…' : idleText;
     }
   }
 

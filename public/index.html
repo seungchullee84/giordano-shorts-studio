@@ -604,69 +604,61 @@
   <!-- 넓은 2단 클립 · 쇼츠 배포 스튜디오 모달 -->
   <div id="publishStudioModal" class="pub-studio-modal" hidden>
     <div class="pub-studio-backdrop" id="pubStudioBackdrop"></div>
-    <div class="pub-studio-dialog" role="dialog" aria-modal="true" aria-label="네이버 클립 · 유튜브 쇼츠 배포 스튜디오">
+    <div class="pub-studio-dialog" role="dialog" aria-modal="true" aria-label="클립 · 쇼츠 배포">
       <div class="pub-studio-head">
         <div class="pub-studio-head-left">
-          <h2>🚀 네이버 클립 · 유튜브 쇼츠 배포 스튜디오</h2>
-          <span class="pub-studio-video-badge" id="pubStudioVideoBadge">대상 영상 없음</span>
+          <h2>클립 · 쇼츠 배포</h2>
+          <span class="pub-studio-video-badge" id="pubStudioVideoBadge">영상 없음</span>
         </div>
         <div class="pub-studio-head-right">
-          <button type="button" class="mini-btn" id="pubStudioResetBtn" title="현재 품번 기준으로 자동 문구·태그 다시 생성">↻ 문구 초기화</button>
-          <button type="button" class="mini-btn" id="pubStudioLoginBtn">🔑 플랫폼 로그인</button>
+          <button type="button" class="mini-btn" id="pubStudioResetBtn" title="문구 다시 생성">↻ 초기화</button>
+          <button type="button" class="mini-btn" id="pubStudioLoginBtn">로그인</button>
           <button type="button" class="mini-btn active" id="closePublishStudioBtn">✕ 닫기</button>
         </div>
       </div>
 
-      <!-- 상단: 개별 상품 URL 대형 입력 & 상품번호 즉시 확인 바 -->
+      <!-- 상단: 개별 상품 URL 입력 바 -->
       <div class="pub-studio-url-bar">
         <div class="pub-studio-url-top">
-          <label for="pubStudioUrlInput"><strong>🔗 개별 상품 구매 URL</strong> <span id="pubStudioStyleTag" class="muted-inline"></span></label>
-          <span class="pub-url-status-pill warn" id="pubStudioUrlStatus">⚠ 개별 상품 URL 미입력</span>
+          <label for="pubStudioUrlInput"><strong>상품 URL</strong> <span id="pubStudioStyleTag" class="muted-inline"></span></label>
+          <span class="pub-url-status-pill warn" id="pubStudioUrlStatus">URL 미입력</span>
         </div>
         <div class="pub-studio-url-row">
-          <input type="url" id="pubStudioUrlInput" placeholder="여기에 스마트스토어 / 백화점윈도 개별 상품 주소를 붙여넣으세요 (추적 꼬리표 자동 제거 · 품번별 영구 저장)">
-          <button type="button" class="pub-url-btn primary" id="pubStudioPasteUrlBtn">📋 클립보드 붙여넣기</button>
-          <a class="pub-url-btn" id="pubStudioSearchStoreLink" href="https://shopping.naver.com/" target="_blank" rel="noopener">🔍 스토어 찾기</a>
-          <button type="button" class="pub-url-btn" id="pubStudioClearUrlBtn" title="개별 URL 비우기">✕</button>
+          <input type="url" id="pubStudioUrlInput" placeholder="개별 상품 URL 붙여넣기">
+          <button type="button" class="pub-url-btn primary" id="pubStudioPasteUrlBtn">붙여넣기</button>
+          <a class="pub-url-btn" id="pubStudioSearchStoreLink" href="https://shopping.naver.com/" target="_blank" rel="noopener">스토어</a>
+          <button type="button" class="pub-url-btn" id="pubStudioClearUrlBtn" title="비우기">✕</button>
         </div>
       </div>
 
-      <!-- 본문: 좌(네이버 클립) · 우(유튜브 쇼츠) 2단 넓은 비교 편집 패널 -->
+      <!-- 본문: 좌(네이버 클립) · 우(유튜브 쇼츠) -->
       <div class="pub-studio-grid">
         <!-- 좌측: 🟢 네이버 클립 -->
         <section class="pub-studio-col clip">
           <div class="pub-col-head">
             <div class="pub-col-title">
               <span class="pub-dot green"></span>
-              <h3>네이버 클립 최적화</h3>
+              <h3>네이버 클립</h3>
             </div>
             <div class="inline-btns">
-              <button type="button" class="mini-btn active" id="pubStudioCopyClipBtn">📋 본문 복사</button>
+              <button type="button" class="mini-btn active" id="pubStudioCopyClipBtn">복사</button>
               <a class="mini-btn" href="https://clipcreators.naver.com/web/upload" target="_blank" rel="noopener">열기</a>
             </div>
           </div>
 
-          <div class="pub-clip-meta-row">
-            <div class="pub-cover-thumb-wrap" id="pubStudioCoverWrap" hidden>
-              <img id="pubStudioCoverImg" alt="9:16 커버 썸네일">
+          <div class="pub-clip-meta-row compact">
+            <div class="pub-cover-thumb-wrap compact" id="pubStudioCoverWrap" hidden>
+              <img id="pubStudioCoverImg" alt="커버">
             </div>
-            <div class="pub-clip-meta-info">
-              <div class="pub-auto-chips">
-                <span class="pub-chip">카테고리 자동</span>
-                <span class="pub-chip">동탄롯데 장소</span>
-                <span class="pub-chip" id="pubStudioShopTagChip">쇼핑태그 대기</span>
-                <span class="pub-chip" id="pubStudioAiTagChip">AI여부 자동</span>
-              </div>
-              <label class="toggle-inline" style="margin-top:6px;">
-                <input type="checkbox" id="pubStudioClipCoverCheck" checked>
-                <span>9:16 대표 커버 썸네일 자동 첨부</span>
-              </label>
-            </div>
+            <label class="toggle-inline">
+              <input type="checkbox" id="pubStudioClipCoverCheck" checked>
+              <span>9:16 대표 커버 자동 첨부</span>
+            </label>
           </div>
 
           <div class="pub-studio-field flex-grow">
-            <label for="pubStudioClipBody">클립 본문 · 해시태그 <span class="muted-inline">(첫 2줄이 피드에 노출됩니다 · 직접 수정 가능)</span></label>
-            <textarea id="pubStudioClipBody" rows="10" placeholder="네이버 클립 본문 및 해시태그"></textarea>
+            <label for="pubStudioClipBody">설명 · 해시태그 (5개)</label>
+            <textarea id="pubStudioClipBody" rows="12" placeholder="네이버 클립 설명"></textarea>
           </div>
         </section>
 
@@ -675,68 +667,65 @@
           <div class="pub-col-head">
             <div class="pub-col-title">
               <span class="pub-dot red"></span>
-              <h3>유튜브 쇼츠 최적화</h3>
+              <h3>유튜브 쇼츠</h3>
             </div>
             <div class="inline-btns">
-              <span class="pub-chip">노하우/스타일</span>
-              <span class="pub-chip">아동용 아님</span>
               <a class="mini-btn" href="https://studio.youtube.com/" target="_blank" rel="noopener">열기</a>
             </div>
           </div>
 
           <div class="pub-studio-field">
             <div class="field-head-row">
-              <label for="pubStudioShortsTitle">쇼츠 제목 <span id="pubStudioShortsTitleCount" class="muted-inline"></span></label>
-              <button type="button" class="mini-btn" id="pubStudioCopyShortsTitleBtn">📋 복사</button>
+              <label for="pubStudioShortsTitle">제목 <span id="pubStudioShortsTitleCount" class="muted-inline"></span></label>
+              <button type="button" class="mini-btn" id="pubStudioCopyShortsTitleBtn">복사</button>
             </div>
-            <input type="text" id="pubStudioShortsTitle" placeholder="유튜브 쇼츠 제목 (55자 이내 권장 · #Shorts 포함)">
+            <input type="text" id="pubStudioShortsTitle" placeholder="쇼츠 제목">
           </div>
 
           <div class="pub-studio-field">
             <div class="field-head-row">
-              <label for="pubStudioShortsDesc">쇼츠 설명란 · 구매 URL · 해시태그</label>
-              <button type="button" class="mini-btn active" id="pubStudioCopyShortsDescBtn">📋 복사</button>
+              <label for="pubStudioShortsDesc">설명</label>
+              <button type="button" class="mini-btn active" id="pubStudioCopyShortsDescBtn">복사</button>
             </div>
-            <textarea id="pubStudioShortsDesc" rows="7" placeholder="유튜브 쇼츠 설명란"></textarea>
+            <textarea id="pubStudioShortsDesc" rows="7" placeholder="쇼츠 설명"></textarea>
           </div>
 
           <div class="pub-studio-field">
             <div class="field-head-row">
-              <label for="pubStudioShortsTags">검색 태그 (Tags · 스튜디오 자동 입력)</label>
-              <button type="button" class="mini-btn" id="pubStudioCopyShortsTagsBtn">📋 복사</button>
+              <label for="pubStudioShortsTags">검색 태그</label>
+              <button type="button" class="mini-btn" id="pubStudioCopyShortsTagsBtn">복사</button>
             </div>
-            <textarea id="pubStudioShortsTags" rows="2" placeholder="쉼표(,)로 구분된 유튜브 검색 태그"></textarea>
+            <textarea id="pubStudioShortsTags" rows="2" placeholder="쉼표(,) 구분 태그"></textarea>
           </div>
 
           <div class="pub-studio-field">
             <div class="field-head-row">
-              <label for="pubStudioShortsComment">고정 댓글 (업로드 후 1클릭 붙여넣기용)</label>
-              <button type="button" class="mini-btn" id="pubStudioCopyShortsCommentBtn">📋 복사</button>
+              <label for="pubStudioShortsComment">고정 댓글</label>
+              <button type="button" class="mini-btn" id="pubStudioCopyShortsCommentBtn">복사</button>
             </div>
-            <textarea id="pubStudioShortsComment" rows="2" placeholder="고정 댓글 문구"></textarea>
+            <textarea id="pubStudioShortsComment" rows="2" placeholder="고정 댓글"></textarea>
           </div>
         </section>
       </div>
 
-      <!-- 하단: 스크롤 없이 바로 누르는 개별/동시 실행 & 결과 상태 바 -->
+      <!-- 하단: 실행 바 -->
       <div class="pub-studio-foot">
         <div class="pub-studio-foot-actions">
-          <button type="button" class="pub-run-btn green inline-run" id="pubStudioRunClipBtn">🟢 네이버 클립만 자동 준비</button>
-          <button type="button" class="pub-run-btn red inline-run" id="pubStudioRunYoutubeBtn">🔴 유튜브 쇼츠만 자동 준비</button>
-          <button type="button" class="pub-run-btn both" id="pubStudioRunBothBtn">🚀 클립 + 쇼츠 동시 자동 준비</button>
+          <button type="button" class="pub-run-btn green inline-run" id="pubStudioRunClipBtn">클립 자동 준비</button>
+          <button type="button" class="pub-run-btn red inline-run" id="pubStudioRunYoutubeBtn">쇼츠 자동 준비</button>
+          <button type="button" class="pub-run-btn both" id="pubStudioRunBothBtn">클립 + 쇼츠 동시 준비</button>
         </div>
-        <span class="pub-safety-note">※ 안전 검수 모드: 영상·커버·문구·태그·쇼핑태그까지 자동 입력하고 최종 [등록/게시] 버튼은 절대 누르지 않습니다.</span>
         <div id="pubStudioRemoteResults" class="publish-remote-results" hidden></div>
 
-        <details class="sub-drawer pub-studio-extra">
-          <summary>⚙ 기본 스토어 URL 설정</summary>
-          <div style="padding-top:10px;">
-            <div class="pub-studio-field">
-              <label for="pubStudioBaseStoreInput">기본 스토어 메인 URL (개별 URL 미입력 시 폴백)</label>
+        <div class="pub-foot-bottom-row">
+          <details class="sub-drawer pub-studio-extra">
+            <summary>기본 스토어 URL</summary>
+            <div style="padding-top:8px;">
               <input type="url" id="pubStudioBaseStoreInput" placeholder="https://shopping.naver.com/window/department/store/...">
             </div>
-          </div>
-        </details>
+          </details>
+          <span class="pub-safety-note">※ 최종 등록·게시는 직접 확인 후 눌러주세요.</span>
+        </div>
       </div>
     </div>
   </div>
