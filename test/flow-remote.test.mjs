@@ -361,6 +361,24 @@ test('반팔 티셔츠 해시태그 정확도 (셔츠 오분류 및 #오오티�
     facts: {style: '046910', headline: '옥스포드 긴팔 셔츠'},
   });
   assert.ok(shirtKit.clip.body.includes('#긴팔') || shirtKit.clip.body.includes('#지오다노셔츠'));
+
+  // 가격 숨김(hide) 모드 동기화 및 유튜브 검색 태그(10~14개) 검증
+  const hiddenPriceKit = buildPublishKit({
+    product: {style: '116930', name: '코듀로이 본딩 후리스 와이드 이지 팬츠', consumerPrice: 49800, gender: '남성'},
+    facts: {
+      style: '116930',
+      headline: '코듀로이 본딩 후리스 와이드 이지 팬츠',
+      price: '49,800원',
+      priceDisplayMode: 'hide',
+      productUrl: 'https://shopping.naver.com/window-products/department/1234567890',
+    },
+  });
+  assert.doesNotMatch(hiddenPriceKit.clip.body, /49,800/);
+  assert.doesNotMatch(hiddenPriceKit.shorts.title + hiddenPriceKit.shorts.description + hiddenPriceKit.shorts.pinnedComment, /49,800/);
+  assert.equal(hiddenPriceKit.productId, '1234567890');
+  assert.ok(Array.isArray(hiddenPriceKit.shorts.tags) && hiddenPriceKit.shorts.tags.length >= 6);
+  assert.ok(hiddenPriceKit.clip.body.includes('쇼핑 태그'));
+  assert.ok(hiddenPriceKit.clip.body.includes('주 7일 배송'));
 });
 
 

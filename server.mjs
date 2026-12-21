@@ -2752,18 +2752,30 @@ const server = http.createServer(async (req, res) => {
         publishSettings,
       });
 
+      const coverCand = videoPath.replace(/\.mp4$/i, '_커버.jpg');
+      const coverPath = fs.existsSync(coverCand)
+        ? coverCand
+        : (session.render.lastOutput?.coverPath && fs.existsSync(session.render.lastOutput.coverPath) ? session.render.lastOutput.coverPath : '');
+      const hasAiVideo = (session.assets || []).some(a => a.enabled !== false && a.mediaType === 'video' && (a.kind === 'vids' || a.kind === 'flow'));
+
       const clipPayload = {
         title: String(body?.clip?.title ?? defaultKit.clip.title ?? ''),
         body: String(body?.clip?.body ?? defaultKit.clip.body ?? ''),
+        coverPath,
+        attachCover: body?.clip?.attachCover !== false,
+        hasAiVideo,
         productUrl: defaultKit.clip.productUrl || defaultKit.effectiveUrl || '',
         productId: defaultKit.clip.productId || defaultKit.productId || '',
         style: defaultKit.clip.style || session.facts?.style || '',
         storeName: defaultKit.clip.storeName || defaultKit.storeName || '',
         headline: defaultKit.clip.headline || session.facts?.headline || '',
+        gender: defaultKit.clip.gender || session.facts?.gender || session.product?.gender || '',
       };
       const shortsPayload = {
         title: String(body?.shorts?.title ?? defaultKit.shorts.title ?? ''),
         description: String(body?.shorts?.description ?? defaultKit.shorts.description ?? ''),
+        tags: body?.shorts?.tags ?? defaultKit.shorts.tags ?? [],
+        categoryName: String(body?.shorts?.categoryName || defaultKit.shorts.categoryName || '노하우/스타일'),
         pinnedComment: String(body?.shorts?.pinnedComment ?? defaultKit.shorts.pinnedComment ?? ''),
       };
       const reelsPayload = {
@@ -2783,6 +2795,8 @@ const server = http.createServer(async (req, res) => {
           const out = await runMultiPlatformPrepare({
             platforms,
             videoPath,
+            coverPath,
+            hasAiVideo,
             clip: clipPayload,
             shorts: shortsPayload,
             reels: reelsPayload,

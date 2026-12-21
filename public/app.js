@@ -778,7 +778,7 @@ let activePublishPlatform = 'clip';
 let publishEditsStyleKey = '';
 let publishManualEdits = {
   clip: {title: null, body: null},
-  shorts: {title: null, body: null, comment: null},
+  shorts: {title: null, body: null, tags: null, comment: null},
   reels: {body: null},
 };
 
@@ -786,7 +786,7 @@ function resetPublishManualEdits(styleKey = '') {
   publishEditsStyleKey = styleKey;
   publishManualEdits = {
     clip: {title: null, body: null},
-    shorts: {title: null, body: null, comment: null},
+    shorts: {title: null, body: null, tags: null, comment: null},
     reels: {body: null},
   };
 }
@@ -902,29 +902,150 @@ function renderPublishKit() {
       metaLink.href = kit.reels.metaSuiteUrl;
     }
   }
+
+  // 넓은 2단 클립 · 쇼츠 배포 스튜디오 모달 동기화
+  syncPublishStudioModal(kit, settings);
+}
+
+function updateShortsTitleCounter(val = '') {
+  const el = $('pubStudioShortsTitleCount');
+  if (!el) return;
+  const len = String(val || '').length;
+  el.textContent = `(${len}자 / 55~65자 권장)`;
+  el.style.color = len > 72 ? '#dc2626' : '#0d6832';
+}
+
+function syncPublishStudioModal(kit, settings = {}) {
+  const st = appState?.facts?.style || '';
+  if ($('pubStudioStyleTag')) {
+    $('pubStudioStyleTag').textContent = st ? `(품번 ${st} 자동 기억)` : '(품번별 자동 기억)';
+  }
+  const targetFilename = (previewOverride?.type === 'video' && previewOverride?.title && /\.mp4$/i.test(previewOverride.title))
+    ? previewOverride.title
+    : (appState?.render?.lastOutput?.filename || appState?.outputs?.[0]?.filename || '');
+  if ($('pubStudioVideoBadge')) {
+    $('pubStudioVideoBadge').textContent = targetFilename ? `🎬 ${targetFilename}` : '완성된 영상 없음 (먼저 제작해 주세요)';
+  }
+
+  const urlInput = $('pubStudioUrlInput');
+  if (urlInput && document.activeElement !== urlInput) {
+    urlInput.value = appState?.facts?.productUrl || '';
+  }
+  const baseInput = $('pubStudioBaseStoreInput');
+  if (baseInput && document.activeElement !== baseInput) {
+    baseInput.value = settings.storeUrl || '';
+  }
+  if ($('pubStudioSearchStoreLink')) {
+    $('pubStudioSearchStoreLink').href = kit?.baseStoreUrl || settings.storeUrl || kit?.storeSearchUrl || 'https://shopping.naver.com/';
+  }
+
+  const urlStatus = $('pubStudioUrlStatus');
+  if (urlStatus) {
+    if (kit?.usingProductUrl && kit?.productId) {
+      urlStatus.className = 'pub-url-status-pill ok';
+      urlStatus.textContent = `✓ 상품번호 ${kit.productId} 확인됨 · 클립 쇼핑태그 자동 연결 + 쇼츠 링크 적용`;
+    } else if (kit?.usingProductUrl) {
+      urlStatus.className = 'pub-url-status-pill info';
+      urlStatus.textContent = '✓ 개별 상품 URL 저장됨 (유튜브·클립 본문 적용)';
+    } else {
+      urlStatus.className = 'pub-url-status-pill warn';
+      urlStatus.textContent = '⚠ 개별 상품 URL 미입력 — 위 칸에 상품 주소를 붙여넣어 주세요';
+    }
+  }
+
+  const shopChip = $('pubStudioShopTagChip');
+  if (shopChip) {
+    shopChip.textContent = kit?.productId ? `쇼핑태그 #${kit.productId}` : '쇼핑태그 수동확인';
+    shopChip.className = 'pub-chip' + (kit?.productId ? ' ready' : '');
+  }
+  const aiChip = $('pubStudioAiTagChip');
+  if (aiChip) {
+    const hasAi = (appState?.assets || []).some(a => a.enabled !== false && a.mediaType === 'video' && (a.kind === 'vids' || a.kind === 'flow'));
+    aiChip.textContent = hasAi ? 'AI활용 ON (AI영상)' : 'AI활용 OFF (실사)';
+    aiChip.className = 'pub-chip' + (hasAi ? ' ready' : '');
+  }
+
+  const coverUrl = appState?.render?.lastOutput?.coverUrl || '';
+  const coverWrap = $('pubStudioCoverWrap');
+  const coverImg = $('pubStudioCoverImg');
+  if (coverWrap && coverImg) {
+    if (coverUrl) {
+      coverWrap.hidden = false;
+      if (coverImg.getAttribute('src') !== coverUrl) coverImg.src = coverUrl;
+    } else {
+      coverWrap.hidden = true;
+    }
+  }
+
+  if (!kit) return;
+  const clipBodyEl = $('pubStudioClipBody');
+  if (clipBodyEl && document.activeElement !== clipBodyEl) {
+    clipBodyEl.value = publishManualEdits.clip.body ?? (kit.clip?.body || '');
+  }
+  const sTitleEl = $('pubStudioShortsTitle');
+  const sTitleVal = publishManualEdits.shorts.title ?? (kit.shorts?.title || '');
+  if (sTitleEl && document.activeElement !== sTitleEl) {
+    sTitleEl.value = sTitleVal;
+  }
+  updateShortsTitleCounter(sTitleEl ? sTitleEl.value : sTitleVal);
+
+  const sDescEl = $('pubStudioShortsDesc');
+  if (sDescEl && document.activeElement !== sDescEl) {
+    sDescEl.value = publishManualEdits.shorts.body ?? (kit.shorts?.description || '');
+  }
+  const sTagsEl = $('pubStudioShortsTags');
+  if (sTagsEl && document.activeElement !== sTagsEl) {
+    sTagsEl.value = publishManualEdits.shorts.tags ?? (kit.shorts?.tagsText || '');
+  }
+  const sCommentEl = $('pubStudioShortsComment');
+  if (sCommentEl && document.activeElement !== sCommentEl) {
+    sCommentEl.value = publishManualEdits.shorts.comment ?? (kit.shorts?.pinnedComment || '');
+  }
+  const reelsEl = $('pubStudioReelsBody');
+  if (reelsEl && document.activeElement !== reelsEl) {
+    reelsEl.value = publishManualEdits.reels.body ?? (kit.reels?.caption || '');
+  }
 }
 
 function renderPublishRemoteStatus() {
   const pr = appState?.publishRemote || {};
+  const busy = Boolean(pr.busy);
   const btn = $('multiUploadPrepareBtn');
   if (btn) {
-    btn.disabled = Boolean(pr.busy);
-    btn.textContent = pr.busy ? '⏳ 전용 Chrome 자동 입력 중…' : '🚀 선택 플랫폼 동시 자동 준비';
+    btn.disabled = busy;
+    btn.textContent = busy ? '⏳ 전용 Chrome 자동 입력 중…' : '🚀 선택 플랫폼 동시 자동 준비';
   }
-  const box = $('publishRemoteResults');
-  if (!box) return;
+  for (const [id, idleText] of [
+    ['pubStudioRunClipBtn', '🟢 네이버 클립만 자동 준비'],
+    ['pubStudioRunYoutubeBtn', '🔴 유튜브 쇼츠만 자동 준비'],
+    ['pubStudioRunBothBtn', '🚀 네이버 클립 + 유튜브 쇼츠 동시 자동 준비'],
+    ['pubStudioRunReelsBtn', '🟣 릴스 자동 준비'],
+  ]) {
+    const b = $(id);
+    if (b) {
+      b.disabled = busy;
+      b.textContent = busy ? '⏳ 전용 Chrome 자동 준비 중…' : idleText;
+    }
+  }
+
   const rows = Array.isArray(pr.results) ? pr.results : [];
-  if (!pr.message && !rows.length) {
-    box.hidden = true;
-    return;
-  }
-  box.hidden = false;
   const labelMap = {youtube: '🔴 쇼츠', clip: '🟢 클립', reels: '🟣 릴스'};
   const linesHtml = rows.map(r => {
     const cls = r.status === 'ready_for_review' ? 'ok' : (r.status === 'login_required' ? 'warn' : 'err');
     return `<div class="pub-rem-row ${cls}"><strong>${labelMap[r.platform] || r.platform}</strong> <span>${r.message}</span></div>`;
   }).join('');
-  box.innerHTML = (pr.message ? `<div class="pub-rem-summary">${pr.message}</div>` : '') + linesHtml;
+  const html = (pr.message ? `<div class="pub-rem-summary">${pr.message}</div>` : '') + linesHtml;
+
+  for (const boxId of ['publishRemoteResults', 'pubStudioRemoteResults']) {
+    const box = $(boxId);
+    if (!box) continue;
+    if (!pr.message && !rows.length) {
+      box.hidden = true;
+    } else {
+      box.hidden = false;
+      box.innerHTML = html;
+    }
+  }
 }
 
 function renderStorageAndSync() {
@@ -2378,21 +2499,42 @@ $('multiUploadLoginBtn')?.addEventListener('click', async () => {
   }
 });
 
-$('multiUploadPrepareBtn')?.addEventListener('click', async () => {
-  const platforms = [];
-  if ($('chkUploadClip')?.checked) platforms.push('clip');
-  if ($('chkUploadYoutube')?.checked) platforms.push('youtube');
-  if ($('chkUploadReels')?.checked) platforms.push('reels');
-  if (!platforms.length) return showToast('자동 준비할 플랫폼(클립·쇼츠·릴스)을 1개 이상 체크해 주세요.');
+async function runPublishRemotePrepare(platforms = []) {
+  const targetPlatforms = (Array.isArray(platforms) ? platforms : []).filter(p => ['clip', 'youtube', 'reels'].includes(p));
+  if (!targetPlatforms.length) return showToast('자동 준비할 플랫폼(클립·쇼츠·릴스)을 1개 이상 선택해 주세요.');
 
   const kit = appState?.publishKit || {};
+  // 개별 상품 URL 미입력 시 실수로 기본 스토어 메인 주소로 올라가지 않도록 1회 확인 가드
+  if (!kit.usingProductUrl && (targetPlatforms.includes('clip') || targetPlatforms.includes('youtube'))) {
+    const proceed = window.confirm(
+      '개별 상품 URL이 아직 입력되지 않았습니다.\n'
+      + '• [확인]: 기본 스토어 주소로 그대로 자동 준비 진행\n'
+      + '• [취소]: 지금 개별 상품 URL 입력칸으로 이동'
+    );
+    if (!proceed) {
+      const studioModal = $('publishStudioModal');
+      if (studioModal && !studioModal.hidden) {
+        $('pubStudioUrlInput')?.focus();
+      } else {
+        openPublishStudioModal();
+        setTimeout(() => $('pubStudioUrlInput')?.focus(), 60);
+      }
+      return;
+    }
+  }
+
+  const tagsRaw = publishManualEdits.shorts.tags ?? kit.shorts?.tagsText ?? '';
+  const tagsArr = String(tagsRaw || '').split(',').map(s => s.trim()).filter(Boolean);
+
   const clipPayload = {
     title: publishManualEdits.clip.title ?? kit.clip?.title ?? '',
     body: publishManualEdits.clip.body ?? kit.clip?.body ?? '',
+    attachCover: $('pubStudioClipCoverCheck') ? $('pubStudioClipCoverCheck').checked : true,
   };
   const shortsPayload = {
     title: publishManualEdits.shorts.title ?? kit.shorts?.title ?? '',
     description: publishManualEdits.shorts.body ?? kit.shorts?.description ?? '',
+    tags: tagsArr,
     pinnedComment: publishManualEdits.shorts.comment ?? kit.shorts?.pinnedComment ?? '',
   };
   const reelsPayload = {
@@ -2407,7 +2549,7 @@ $('multiUploadPrepareBtn')?.addEventListener('click', async () => {
     appState = await api('/api/publish/remote-prepare', {
       method: 'POST',
       body: JSON.stringify({
-        platforms,
+        platforms: targetPlatforms,
         filename: targetFilename,
         clip: clipPayload,
         shorts: shortsPayload,
@@ -2418,7 +2560,115 @@ $('multiUploadPrepareBtn')?.addEventListener('click', async () => {
     refreshState();
   } catch (err) {
     renderAll();
-    showLiveBanner('error', `동시 업로드 준비 오류 · ${err.message}`, '', 4500);
+    showLiveBanner('error', `자동 업로드 준비 오류 · ${err.message}`, '', 4500);
+    showToast(err.message);
+  }
+}
+
+$('multiUploadPrepareBtn')?.addEventListener('click', () => {
+  const platforms = [];
+  if ($('chkUploadClip')?.checked) platforms.push('clip');
+  if ($('chkUploadYoutube')?.checked) platforms.push('youtube');
+  if ($('chkUploadReels')?.checked) platforms.push('reels');
+  runPublishRemotePrepare(platforms);
+});
+
+// 7) 넓은 2단 클립 · 쇼츠 배포 스튜디오 모달 제어 & 양방향 동기화
+function openPublishStudioModal() {
+  const modal = $('publishStudioModal');
+  if (!modal) return;
+  syncPublishStudioModal(appState?.publishKit, appState?.publishSettings || {});
+  renderPublishRemoteStatus();
+  modal.hidden = false;
+  if (!appState?.publishKit?.usingProductUrl) {
+    setTimeout(() => $('pubStudioUrlInput')?.focus(), 50);
+  }
+}
+
+function closePublishStudioModal() {
+  const modal = $('publishStudioModal');
+  if (modal) modal.hidden = true;
+}
+
+$('openPublishStudioBtn')?.addEventListener('click', openPublishStudioModal);
+$('openPublishStudioFromCardBtn')?.addEventListener('click', openPublishStudioModal);
+$('closePublishStudioBtn')?.addEventListener('click', closePublishStudioModal);
+$('pubStudioBackdrop')?.addEventListener('click', closePublishStudioModal);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('publishStudioModal') && !$('publishStudioModal').hidden) {
+    closePublishStudioModal();
+  }
+});
+
+$('pubStudioUrlInput')?.addEventListener('change', () => saveProductUrlImmediate($('pubStudioUrlInput').value));
+$('pubStudioUrlInput')?.addEventListener('paste', () => {
+  setTimeout(() => saveProductUrlImmediate($('pubStudioUrlInput')?.value), 40);
+});
+$('pubStudioPasteUrlBtn')?.addEventListener('click', async () => {
+  try {
+    const clipText = (await navigator.clipboard.readText()).trim();
+    if (!clipText) return showToast('클립보드가 비어 있습니다. 상품 주소를 먼저 복사(Ctrl+C)해 주세요.');
+    await saveProductUrlImmediate(clipText, '📋 개별 상품 URL 붙여넣기 & 클립·쇼츠 반영 완료!');
+  } catch {
+    $('pubStudioUrlInput')?.focus();
+    showToast('입력칸을 누르고 Ctrl+V로 붙여넣어 주세요.');
+  }
+});
+$('pubStudioClearUrlBtn')?.addEventListener('click', () => {
+  saveProductUrlImmediate('', '개별 URL을 비웠습니다. (통합 스토어 주소 사용)');
+});
+$('pubStudioBaseStoreInput')?.addEventListener('change', async () => {
+  try {
+    appState = await api('/api/publish/settings', {
+      method: 'POST',
+      body: JSON.stringify({storeUrl: $('pubStudioBaseStoreInput').value}),
+    });
+    renderPublishKit();
+    showToast('🔗 기본 스토어 URL이 저장되었습니다.');
+  } catch (err) {
     showToast(err.message);
   }
 });
+
+$('pubStudioClipBody')?.addEventListener('input', () => {
+  publishManualEdits.clip.body = $('pubStudioClipBody').value;
+  if (activePublishPlatform === 'clip' && $('publishBodyOut')) $('publishBodyOut').value = publishManualEdits.clip.body;
+});
+$('pubStudioShortsTitle')?.addEventListener('input', () => {
+  publishManualEdits.shorts.title = $('pubStudioShortsTitle').value;
+  updateShortsTitleCounter(publishManualEdits.shorts.title);
+  if (activePublishPlatform === 'shorts' && $('publishTitleOut')) $('publishTitleOut').value = publishManualEdits.shorts.title;
+});
+$('pubStudioShortsDesc')?.addEventListener('input', () => {
+  publishManualEdits.shorts.body = $('pubStudioShortsDesc').value;
+  if (activePublishPlatform === 'shorts' && $('publishBodyOut')) $('publishBodyOut').value = publishManualEdits.shorts.body;
+});
+$('pubStudioShortsTags')?.addEventListener('input', () => {
+  publishManualEdits.shorts.tags = $('pubStudioShortsTags').value;
+});
+$('pubStudioShortsComment')?.addEventListener('input', () => {
+  publishManualEdits.shorts.comment = $('pubStudioShortsComment').value;
+  if (activePublishPlatform === 'shorts' && $('publishCommentOut')) $('publishCommentOut').value = publishManualEdits.shorts.comment;
+});
+$('pubStudioReelsBody')?.addEventListener('input', () => {
+  publishManualEdits.reels.body = $('pubStudioReelsBody').value;
+  if (activePublishPlatform === 'reels' && $('publishBodyOut')) $('publishBodyOut').value = publishManualEdits.reels.body;
+});
+
+$('pubStudioResetBtn')?.addEventListener('click', () => {
+  resetPublishManualEdits(publishEditsStyleKey);
+  renderPublishKit();
+  showToast('↻ 클립 · 쇼츠 문구와 검색 태그를 최신 팩트 기준으로 초기화했습니다.');
+});
+$('pubStudioCopyClipBtn')?.addEventListener('click', () => copyTextSafe($('pubStudioClipBody')?.value, '네이버 클립 본문'));
+$('pubStudioCopyShortsTitleBtn')?.addEventListener('click', () => copyTextSafe($('pubStudioShortsTitle')?.value, '유튜브 쇼츠 제목'));
+$('pubStudioCopyShortsDescBtn')?.addEventListener('click', () => copyTextSafe($('pubStudioShortsDesc')?.value, '유튜브 쇼츠 설명란'));
+$('pubStudioCopyShortsTagsBtn')?.addEventListener('click', () => copyTextSafe($('pubStudioShortsTags')?.value, '유튜브 검색 태그'));
+$('pubStudioCopyShortsCommentBtn')?.addEventListener('click', () => copyTextSafe($('pubStudioShortsComment')?.value, '유튜브 고정 댓글'));
+$('pubStudioCopyReelsBtn')?.addEventListener('click', () => copyTextSafe($('pubStudioReelsBody')?.value, '인스타 릴스 캡션'));
+
+$('pubStudioRunClipBtn')?.addEventListener('click', () => runPublishRemotePrepare(['clip']));
+$('pubStudioRunYoutubeBtn')?.addEventListener('click', () => runPublishRemotePrepare(['youtube']));
+$('pubStudioRunBothBtn')?.addEventListener('click', () => runPublishRemotePrepare(['clip', 'youtube']));
+$('pubStudioRunReelsBtn')?.addEventListener('click', () => runPublishRemotePrepare(['reels']));
+$('pubStudioLoginBtn')?.addEventListener('click', () => $('multiUploadLoginBtn')?.click());
